@@ -1,12 +1,9 @@
-/// Lifecycle callback events emitted by [ReviewViewModel].
+/// Lifecycle callback events emitted by [ReviewKit].
 ///
-/// Register handlers via [ReviewViewModel.on]:
+/// Register handlers via [ReviewKit.onRequested] or [ReviewKit.instance.on]:
 ///
 /// ```dart
-/// ReviewViewModel.instance.on(
-///   callback: ReviewKitCallback.reviewRequested,
-///   handler: (_) => print('Review requested'),
-/// );
+/// ReviewKit.onRequested(() => print('Review requested'));
 /// ```
 enum ReviewKitCallback {
   /// The native review API was invoked successfully.

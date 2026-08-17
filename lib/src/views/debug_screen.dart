@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../viewmodels/review_viewmodel.dart';
+import '../review_kit.dart';
 import '../models/review_statistics.dart';
 
 class ReviewDebugScreen extends StatefulWidget {
@@ -10,7 +10,7 @@ class ReviewDebugScreen extends StatefulWidget {
 }
 
 class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
-  final _vm = ReviewViewModel.instance;
+  final _kit = ReviewKit.instance;
   ReviewStatistics? _stats;
   String? _eligibilityReason;
 
@@ -21,7 +21,7 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
   }
 
   void _refresh() {
-    if (!_vm.initialized) {
+    if (!_kit.initialized) {
       setState(() {
         _stats = null;
         _eligibilityReason = 'ReviewKit not initialized';
@@ -29,8 +29,8 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
       return;
     }
     setState(() {
-      _eligibilityReason = _vm.getEligibilityReason().toString();
-      _stats = _vm.getStatistics();
+      _eligibilityReason = _kit.getEligibilityReason().toString();
+      _stats = _kit.getStatistics();
     });
   }
 
@@ -78,7 +78,7 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
   }
 
   Widget _buildEligibilityCard() {
-    final isEligible = _vm.lastEligibility?.eligible ?? _stats!.isEligible;
+    final isEligible = _kit.lastEligibility?.eligible ?? _stats!.isEligible;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -107,15 +107,15 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
                 ),
               ],
             ),
-            if (_vm.lastReason != null) ...[
+            if (_kit.lastReason != null) ...[
               const SizedBox(height: 12),
               Text(
-                'Reason: ${_vm.lastReason!.summary}',
+                'Reason: ${_kit.lastReason!.summary}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              if (_vm.lastReason!.details.isNotEmpty) ...[
+              if (_kit.lastReason!.details.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                ..._vm.lastReason!.details.map(
+                ..._kit.lastReason!.details.map(
                   (d) => Text('  • $d', style: const TextStyle(fontSize: 12)),
                 ),
               ],
@@ -136,7 +136,6 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
             Text('Counters', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             _buildStatRow('Launches', '${_stats!.launchCount}'),
-            _buildStatRow('Sessions', '${_stats!.sessionCount}'),
             _buildStatRow(
               'Usage Time',
               '${(_stats!.usageDurationSeconds / 60).round()}m',
@@ -217,23 +216,27 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
               children: [
                 ActionChip(
                   label: const Text('Reset All'),
-                  onPressed: () => _runAction(_vm.resetAll),
+                  onPressed: () => _runAction(_kit.resetAll),
                 ),
                 ActionChip(
                   label: const Text('Reset Launches'),
-                  onPressed: () => _runAction(_vm.resetLaunches),
-                ),
-                ActionChip(
-                  label: const Text('Reset Sessions'),
-                  onPressed: () => _runAction(_vm.resetSessions),
+                  onPressed: () => _runAction(_kit.resetLaunches),
                 ),
                 ActionChip(
                   label: const Text('Reset Events'),
-                  onPressed: () => _runAction(_vm.resetEvents),
+                  onPressed: () => _runAction(_kit.resetEvents),
                 ),
                 ActionChip(
                   label: const Text('Reset Cooldowns'),
-                  onPressed: () => _runAction(_vm.resetCooldowns),
+                  onPressed: () => _runAction(_kit.resetCooldowns),
+                ),
+                ActionChip(
+                  label: const Text('Never ask again'),
+                  onPressed: () => _runAction(ReviewKit.declineForever),
+                ),
+                ActionChip(
+                  label: const Text('Allow asking again'),
+                  onPressed: () => _runAction(ReviewKit.allowAskingAgain),
                 ),
               ],
             ),

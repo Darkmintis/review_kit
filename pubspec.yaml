@@ -1,8 +1,7 @@
-name: in_app_review_kit
+name: review_kit
 description: >-
-  Intelligently manage Google Play and App Store in-app reviews in Flutter.
-  Fluent eligibility rules, event tracking, cooldowns, and a debug screen —
-  with zero hardcoded defaults.
+  Native Google Play and App Store review prompts with eligibility rules.
+  Prompt at the right moment: launches, days, events, cooldowns, and a debug screen.
 version: 1.0.0
 homepage: https://github.com/darkmintis/review_kit
 repository: https://github.com/darkmintis/review_kit

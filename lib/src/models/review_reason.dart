@@ -1,11 +1,11 @@
 /// A detailed explanation of why a review was or was not requested.
 ///
 /// Provides complete transparency into the eligibility decision. Useful for
-/// debugging and logging why [ReviewViewModel.maybeRequestReview] returned
+/// debugging and logging why [ReviewKit.requestReview] returned
 /// `false`.
 ///
 /// ```dart
-/// final reason = ReviewViewModel.instance.getEligibilityReason();
+/// final reason = ReviewKit.instance.getEligibilityReason();
 /// print(reason);
 /// // ❌ Not Eligible
 /// // Reason:

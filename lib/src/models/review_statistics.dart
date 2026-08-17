@@ -1,13 +1,10 @@
 /// A snapshot of all tracked statistics at a point in time.
 ///
-/// Returned by [ReviewViewModel.getStatistics]. Provides full visibility into
+/// Returned by [ReviewKit.instance.getStatistics]. Provides full visibility into
 /// counters, event totals, dates, and cooldown state.
 class ReviewStatistics {
   /// Total number of app launches recorded.
   final int launchCount;
-
-  /// Total number of sessions recorded.
-  final int sessionCount;
 
   /// Total usage duration in seconds.
   final int usageDurationSeconds;
@@ -41,7 +38,6 @@ class ReviewStatistics {
 
   const ReviewStatistics({
     required this.launchCount,
-    required this.sessionCount,
     required this.usageDurationSeconds,
     required this.eventTotals,
     this.installDate,
