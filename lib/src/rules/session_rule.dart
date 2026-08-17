@@ -2,50 +2,28 @@ import '../models/review_config.dart';
 import '../services/review_storage.dart';
 import 'review_rule.dart';
 
-/// Evaluates session-based eligibility conditions.
+/// Evaluates minimum total foreground usage time.
 ///
-/// Checks minimum session count and minimum total usage time.
-/// Each condition is only evaluated if the corresponding field is set
-/// in [ReviewConfig].
+/// Skips evaluation if [ReviewConfig.minTotalUsageSeconds] is unset.
 class SessionRule extends ReviewRule {
   @override
-  String get name => 'Session Conditions';
+  String get name => 'Usage Time';
 
   @override
   bool evaluate(ReviewConfig config, ReviewStorage storage) {
-    if (config.minSessions != null) {
-      final sessions = storage.getSessionCount();
-      if (sessions < config.minSessions!) return false;
-    }
-
-    if (config.minTotalUsageSeconds != null) {
-      final usage = storage.getUsageDuration();
-      if (usage < config.minTotalUsageSeconds!) return false;
-    }
-
-    return true;
+    if (config.minTotalUsageSeconds == null) return true;
+    return storage.getUsageDuration() >= config.minTotalUsageSeconds!;
   }
 
   @override
   String getFailureReason(ReviewConfig config, ReviewStorage storage) {
-    final reasons = <String>[];
-
-    if (config.minSessions != null) {
-      final sessions = storage.getSessionCount();
-      if (sessions < config.minSessions!) {
-        reasons.add('Sessions: $sessions/${config.minSessions}');
-      }
+    if (config.minTotalUsageSeconds == null) return '';
+    final usage = storage.getUsageDuration();
+    if (usage < config.minTotalUsageSeconds!) {
+      final minutes = (usage / 60).round();
+      final minMinutes = (config.minTotalUsageSeconds! / 60).round();
+      return 'Usage time: ${minutes}m / ${minMinutes}m';
     }
-
-    if (config.minTotalUsageSeconds != null) {
-      final usage = storage.getUsageDuration();
-      if (usage < config.minTotalUsageSeconds!) {
-        final minutes = (usage / 60).round();
-        final minMinutes = (config.minTotalUsageSeconds! / 60).round();
-        reasons.add('Usage time: ${minutes}m / ${minMinutes}m');
-      }
-    }
-
-    return reasons.isNotEmpty ? reasons.join('\n') : '';
+    return '';
   }
 }

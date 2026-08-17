@@ -8,9 +8,10 @@ import '../services/review_storage.dart';
 /// method, and a [getFailureReason] method for diagnostics.
 ///
 /// Built-in implementations:
+/// - [NeverAskAgainRule]
 /// - [LaunchRule]
 /// - [TimeRule]
-/// - [SessionRule]
+/// - [SessionRule] (usage time)
 /// - [EventRule]
 /// - [CooldownRule]
 abstract class ReviewRule {
@@ -58,10 +59,9 @@ class CustomReviewRule extends ReviewRule {
 
   /// Creates a custom rule with inline callbacks.
   ///
-  /// [name] — a descriptive name for diagnostics.
-  /// [onEvaluate] — the condition to check.
-  /// [onFailureReason] — optional failure reason callback. Defaults to
-  /// `'Custom rule "$name" failed'`.
+  /// [name] is a descriptive name for diagnostics.
+  /// [onEvaluate] is the condition to check.
+  /// [onFailureReason] defaults to `'Custom rule "$name" failed'`.
   CustomReviewRule({
     required this.name,
     required this.onEvaluate,
@@ -69,6 +69,23 @@ class CustomReviewRule extends ReviewRule {
         onFailureReason,
   }) : onFailureReason = onFailureReason ??
             ((config, storage) => 'Custom rule "$name" failed');
+
+  /// App-specific check with no config or storage arguments.
+  ///
+  /// ```dart
+  /// CustomReviewRule.check('Opted in', () => settings.reviewsEnabled)
+  /// ```
+  factory CustomReviewRule.check(
+    String name,
+    bool Function() isSatisfied, {
+    String? whenFailed,
+  }) {
+    return CustomReviewRule(
+      name: name,
+      onEvaluate: (_, __) => isSatisfied(),
+      onFailureReason: whenFailed != null ? (_, __) => whenFailed : null,
+    );
+  }
 
   @override
   bool evaluate(ReviewConfig config, ReviewStorage storage) =>

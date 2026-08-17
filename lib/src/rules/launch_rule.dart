@@ -4,35 +4,23 @@ import 'review_rule.dart';
 
 /// Evaluates launch-count eligibility.
 ///
-/// Requires that the number of app launches is within the configured bounds.
-/// Skips evaluation if [ReviewConfig.minLaunches] and [ReviewConfig.maxLaunches]
-/// are both null.
+/// Skips evaluation if [ReviewConfig.minLaunches] is unset.
 class LaunchRule extends ReviewRule {
   @override
   String get name => 'Launch Count';
 
   @override
   bool evaluate(ReviewConfig config, ReviewStorage storage) {
-    final launches = storage.getLaunchCount();
-
-    if (config.minLaunches != null && launches < config.minLaunches!) {
-      return false;
-    }
-    if (config.maxLaunches != null && launches > config.maxLaunches!) {
-      return false;
-    }
-
-    return true;
+    if (config.minLaunches == null) return true;
+    return storage.getLaunchCount() >= config.minLaunches!;
   }
 
   @override
   String getFailureReason(ReviewConfig config, ReviewStorage storage) {
+    if (config.minLaunches == null) return '';
     final launches = storage.getLaunchCount();
-    if (config.minLaunches != null && launches < config.minLaunches!) {
+    if (launches < config.minLaunches!) {
       return 'App launches: $launches/${config.minLaunches}';
-    }
-    if (config.maxLaunches != null && launches > config.maxLaunches!) {
-      return 'App launches $launches exceeds max ${config.maxLaunches}';
     }
     return '';
   }
