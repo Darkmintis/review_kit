@@ -8,7 +8,10 @@ enum ReviewPlatform {
   /// Apple App Store (iOS 10.3+).
   ios,
 
-  /// Unsupported platform (web, desktop, etc.).
+  /// Mac App Store (macOS 10.14+).
+  macos,
+
+  /// Unsupported platform (web, Windows, Linux).
   unsupported,
 }
 
@@ -25,6 +28,8 @@ class PlatformService {
         return ReviewPlatform.android;
       case TargetPlatform.iOS:
         return ReviewPlatform.ios;
+      case TargetPlatform.macOS:
+        return ReviewPlatform.macos;
       default:
         return ReviewPlatform.unsupported;
     }

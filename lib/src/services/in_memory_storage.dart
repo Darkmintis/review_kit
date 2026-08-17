@@ -19,6 +19,7 @@ class InMemoryStorage implements ReviewStorage {
   String? _lastAppVersion;
   DateTime? _lastAppUpdateDate;
   bool _requestedThisSession = false;
+  bool _neverAskAgain = false;
   Map<String, int> _events = {};
 
   @override
@@ -130,6 +131,14 @@ class InMemoryStorage implements ReviewStorage {
   }
 
   @override
+  bool getNeverAskAgain() => _neverAskAgain;
+
+  @override
+  Future<void> setNeverAskAgain(bool value) async {
+    _neverAskAgain = value;
+  }
+
+  @override
   Future<void> resetAll() async {
     _launchCount = 0;
     _sessionCount = 0;
@@ -141,6 +150,7 @@ class InMemoryStorage implements ReviewStorage {
     _lastAppVersion = null;
     _lastAppUpdateDate = null;
     _requestedThisSession = false;
+    _neverAskAgain = false;
     _events = {};
   }
 }

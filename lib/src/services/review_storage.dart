@@ -93,6 +93,12 @@ abstract class ReviewStorage {
   /// Clear all custom event counters.
   Future<void> resetEvents();
 
+  /// Whether the user (or the app) asked never to be prompted again.
+  bool getNeverAskAgain();
+
+  /// Persist the never-ask-again flag.
+  Future<void> setNeverAskAgain(bool value);
+
   /// Clear all persisted review state.
   Future<void> resetAll();
 }

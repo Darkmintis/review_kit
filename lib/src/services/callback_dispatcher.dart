@@ -2,7 +2,7 @@ import '../models/review_kit_callback.dart';
 
 /// Small event bus for [ReviewKitCallback] handlers.
 ///
-/// Kept separate from [ReviewViewModel] so callback wiring stays testable and
+/// Kept separate from [ReviewKit] so callback wiring stays testable and
 /// the ViewModel stays focused on orchestration.
 class CallbackDispatcher {
   final Map<ReviewKitCallback, List<void Function(dynamic)>> _handlers = {};

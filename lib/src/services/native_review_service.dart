@@ -42,12 +42,17 @@ class NativeReviewService {
 
   /// Opens the platform's store listing page for the app.
   ///
-  /// [appStoreId] is required on iOS to open the correct App Store page.
+  /// [appStoreId] is required on iOS and macOS to open the correct App Store page.
+  /// [microsoftStoreId] is required on Windows.
   /// On Android, the Play Store listing is opened from the app's package name.
-  Future<void> openStoreListing({String appStoreId = ''}) async {
+  Future<void> openStoreListing({
+    String appStoreId = '',
+    String microsoftStoreId = '',
+  }) async {
     try {
       await _inAppReview.openStoreListing(
         appStoreId: appStoreId.isEmpty ? null : appStoreId,
+        microsoftStoreId: microsoftStoreId.isEmpty ? null : microsoftStoreId,
       );
     } catch (_) {}
   }

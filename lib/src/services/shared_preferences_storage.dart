@@ -20,6 +20,7 @@ class SharedPreferencesStorage implements ReviewStorage {
   static const _lastAppVersion = '${_prefix}last_app_version';
   static const _lastAppUpdateDate = '${_prefix}last_app_update_date';
   static const _events = '${_prefix}events';
+  static const _neverAskAgain = '${_prefix}never_ask_again';
   // Legacy key — session flag must never persist across process restarts.
   static const _legacyRequestedThisSession =
       '${_prefix}requested_this_session';
@@ -157,6 +158,13 @@ class SharedPreferencesStorage implements ReviewStorage {
   Future<void> resetEvents() => _prefs.remove(_events);
 
   @override
+  bool getNeverAskAgain() => _prefs.getBool(_neverAskAgain) ?? false;
+
+  @override
+  Future<void> setNeverAskAgain(bool value) =>
+      _prefs.setBool(_neverAskAgain, value);
+
+  @override
   Future<void> resetAll() async {
     final keys = [
       _launchCount,
@@ -169,6 +177,7 @@ class SharedPreferencesStorage implements ReviewStorage {
       _lastAppVersion,
       _lastAppUpdateDate,
       _events,
+      _neverAskAgain,
       _legacyRequestedThisSession,
     ];
     for (final key in keys) {

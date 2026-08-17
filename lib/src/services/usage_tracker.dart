@@ -1,20 +1,16 @@
-import 'dart:async';
-
 import 'review_storage.dart';
 
-/// Tracks manual sessions and automatic foreground usage time.
+/// Tracks manual sessions and foreground usage time using wall-clock timestamps.
 ///
-/// Persists elapsed seconds into [ReviewStorage]. Extracted from the ViewModel
-/// so timing logic can evolve without bloating orchestration code.
+/// Persists elapsed seconds into [ReviewStorage]. Call [flush] before reading
+/// eligibility so in-progress foreground time is included.
 class UsageTracker {
   final ReviewStorage _storage;
 
   bool _sessionActive = false;
-  Timer? _sessionTimer;
-  int _sessionElapsed = 0;
+  DateTime? _sessionStartedAt;
 
-  Timer? _foregroundTimer;
-  int _foregroundElapsed = 0;
+  DateTime? _foregroundStartedAt;
   bool _isInForeground = false;
 
   /// Creates a tracker bound to [storage].
@@ -29,45 +25,52 @@ class UsageTracker {
   /// Begin automatic foreground ticking.
   void startForegroundTracking() {
     _isInForeground = true;
-    _startForegroundTimer();
+    _foregroundStartedAt ??= DateTime.now();
   }
 
-  /// Handle app resume — resume the foreground timer.
+  /// Handle app resume. Resume the foreground clock.
   void onResumed() {
     _isInForeground = true;
-    _startForegroundTimer();
+    _foregroundStartedAt ??= DateTime.now();
   }
 
-  /// Handle app background/inactive — flush elapsed foreground time.
+  /// Handle app background/inactive. Persist elapsed foreground time.
   void onBackgrounded() {
     _isInForeground = false;
-    flushForegroundTime();
+    flush();
   }
 
-  void _startForegroundTimer() {
-    _foregroundTimer?.cancel();
-    _foregroundTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _foregroundElapsed++;
-    });
+  /// Persist accumulated foreground and session seconds.
+  void flush() {
+    final now = DateTime.now();
+
+    if (_foregroundStartedAt != null) {
+      final elapsed = now.difference(_foregroundStartedAt!).inSeconds;
+      if (elapsed > 0) {
+        _storage.setUsageDuration(_storage.getUsageDuration() + elapsed);
+      }
+      _foregroundStartedAt = _isInForeground ? now : null;
+    }
+
+    if (_sessionActive && _sessionStartedAt != null) {
+      final elapsed = now.difference(_sessionStartedAt!).inSeconds;
+      if (elapsed > 0) {
+        _storage.setUsageDuration(_storage.getUsageDuration() + elapsed);
+      }
+      _sessionStartedAt = now;
+    }
   }
 
   /// Persist and clear accumulated foreground seconds.
-  void flushForegroundTime() {
-    _foregroundTimer?.cancel();
-    _foregroundTimer = null;
-
-    if (_foregroundElapsed > 0) {
-      final total = _storage.getUsageDuration();
-      _storage.setUsageDuration(total + _foregroundElapsed);
-      _foregroundElapsed = 0;
-    }
-  }
+  ///
+  /// Kept for existing call sites. Prefer [flush].
+  void flushForegroundTime() => flush();
 
   /// Start a manual usage session.
   ///
   /// When [trackSessionCount] is true, increments the persisted session
   /// counter. When [trackUsageTime] is true and the app is not already
-  /// foreground-tracked, starts a session timer.
+  /// foreground-tracked, starts a session clock.
   ///
   /// Returns `true` if a new session was started.
   Future<bool> startSession({
@@ -77,7 +80,6 @@ class UsageTracker {
     if (_sessionActive) return false;
 
     _sessionActive = true;
-    _sessionElapsed = 0;
 
     if (trackSessionCount) {
       final sessions = _storage.getSessionCount();
@@ -85,9 +87,9 @@ class UsageTracker {
     }
 
     if (trackUsageTime && !_isInForeground) {
-      _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        _sessionElapsed++;
-      });
+      _sessionStartedAt = DateTime.now();
+    } else {
+      _sessionStartedAt = null;
     }
 
     return true;
@@ -97,32 +99,26 @@ class UsageTracker {
   Future<void> endSession({required bool trackUsageTime}) async {
     if (!_sessionActive) return;
 
-    _sessionActive = false;
-    _sessionTimer?.cancel();
-    _sessionTimer = null;
-
-    if (trackUsageTime && _sessionElapsed > 0) {
-      final total = _storage.getUsageDuration();
-      await _storage.setUsageDuration(total + _sessionElapsed);
-      _sessionElapsed = 0;
+    if (trackUsageTime) {
+      flush();
     }
+
+    _sessionActive = false;
+    _sessionStartedAt = null;
   }
 
   /// Clear in-memory elapsed counters (does not clear persisted storage).
   void clearElapsed() {
-    _foregroundElapsed = 0;
-    _sessionElapsed = 0;
+    _foregroundStartedAt = _isInForeground ? DateTime.now() : null;
+    _sessionStartedAt = _sessionActive ? DateTime.now() : null;
   }
 
-  /// Cancel timers and reset in-memory session state.
+  /// Cancel clocks and reset in-memory session state.
   void dispose() {
-    flushForegroundTime();
-    _sessionTimer?.cancel();
-    _sessionTimer = null;
-    _foregroundTimer?.cancel();
-    _foregroundTimer = null;
+    flush();
     _sessionActive = false;
-    clearElapsed();
+    _sessionStartedAt = null;
+    _foregroundStartedAt = null;
     _isInForeground = false;
   }
 }
