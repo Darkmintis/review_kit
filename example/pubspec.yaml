@@ -1,5 +1,5 @@
 name: review_kit_example
-description: Example app demonstrating in_app_review_kit (ReviewKit).
+description: Example app demonstrating review_kit.
 publish_to: none
 version: 1.0.0+1
 
@@ -10,7 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  in_app_review_kit:
+  review_kit:
     path: ../
 
 dev_dependencies:

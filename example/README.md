@@ -1,6 +1,7 @@
-# ReviewKit Example
+# ReviewKit example
 
-Interactive demo for [`in_app_review_kit`](https://pub.dev/packages/in_app_review_kit).
+A small app that shows which `review_kit` rules are passing and how to
+satisfy them.
 
 ```bash
 cd example
@@ -8,5 +9,8 @@ flutter pub get
 flutter run
 ```
 
-Use the buttons to track events, check eligibility, request a review, and open
-the built-in `ReviewDebugScreen` via the bug icon.
+1. **Complete task** twice (this is `ReviewKit.track`)
+2. **Request review** when the banner says Eligible
+3. **Reset demo** to try again
+
+The debug icon opens `ReviewDebugScreen` (counters, dates, resets).

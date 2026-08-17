@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:in_app_review_kit/in_app_review_kit.dart';
+import 'package:review_kit/review_kit.dart';
+
+const _taskEvent = 'task_completed';
+const _taskEventNeed = 2;
+const _minLaunches = 1;
+const _cooldown = Duration(days: 7);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final config = ReviewConfig.builder()
-      .launches(min: 3)
-      .daysSinceInstall(1)
-      .sessions(2)
-      .cooldown(daysAfterReview: 7, onePerSession: true)
-      .event('task_completed', threshold: 2)
-      .autoTrack(launches: true, sessions: true, usageTime: true)
-      .debug(true)
-      .build();
-
-  await ReviewViewModel.instance.init(
-    config: config,
+  await ReviewKit.init(
+    config: ReviewConfig(
+      minLaunches: _minLaunches,
+      cooldown: _cooldown,
+      onePerSession: true,
+      events: const {_taskEvent: _taskEventNeed},
+      debug: true,
+    ),
     appVersion: '1.0.0',
   );
 
@@ -28,7 +29,7 @@ class ReviewKitExample extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ReviewKit',
+      title: 'ReviewKit example',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: Colors.indigo,
@@ -39,119 +40,217 @@ class ReviewKitExample extends StatelessWidget {
   }
 }
 
-class ReviewDemo extends StatefulWidget {
+class ReviewDemo extends StatelessWidget {
   const ReviewDemo({super.key});
 
   @override
-  State<ReviewDemo> createState() => _ReviewDemoState();
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ReviewKit.instance,
+      builder: (context, _) {
+        final kit = ReviewKit.instance;
+        final stats = kit.getStatistics();
+        final eventCount = stats.eventTotals[_taskEvent] ?? 0;
+        final launchesOk = stats.launchCount >= _minLaunches;
+        final eventOk = eventCount >= _taskEventNeed;
+        final cooldownOk = !stats.cooldownActive;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('ReviewKit'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.bug_report_outlined),
+                tooltip: 'Debug screen',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ReviewDebugScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                'Live demo of the rules this app configured. '
+                'Complete the task twice, then request a review. '
+                'Unset conditions are not checked.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              _StatusBanner(eligible: stats.isEligible),
+              const SizedBox(height: 16),
+              _RuleCard(
+                title: 'minLaunches: $_minLaunches',
+                how: 'Counted automatically each time the app starts. '
+                    'This process already counts as 1.',
+                progress: '${stats.launchCount} / $_minLaunches',
+                passing: launchesOk,
+              ),
+              const SizedBox(height: 8),
+              _RuleCard(
+                title: 'events: $_taskEvent x $_taskEventNeed',
+                how: 'Call ReviewKit.track after a real success '
+                    '(purchase, level complete). Tap Complete task below.',
+                progress: '$eventCount / $_taskEventNeed',
+                passing: eventOk,
+              ),
+              const SizedBox(height: 8),
+              _RuleCard(
+                title: 'cooldown: ${_cooldown.inDays} days',
+                how: 'After a prompt, wait before asking again so you do not '
+                    'burn the store quota.',
+                progress: stats.cooldownActive
+                    ? (stats.cooldownRemainingDays != null
+                        ? '${stats.cooldownRemainingDays}d remaining'
+                        : 'Already asked this run')
+                    : 'No recent prompt',
+                passing: cooldownOk,
+              ),
+              const SizedBox(height: 8),
+              const _RuleCard(
+                title: 'onePerSession: true',
+                how: 'At most one native prompt until the user kills the app. '
+                    'This is not a second launch counter.',
+                progress: 'Enforced after Request review',
+                passing: true,
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: () async {
+                  await ReviewKit.track(_taskEvent);
+                },
+                icon: const Icon(Icons.check),
+                label: const Text('Complete task'),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: () => _requestReview(context),
+                icon: const Icon(Icons.star_outline),
+                label: const Text('Request review'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  await ReviewKit.instance.resetEvents();
+                  await ReviewKit.instance.resetCooldowns();
+                  await ReviewKit.allowAskingAgain();
+                },
+                child: const Text('Reset demo'),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'requestReview() returning true means the OS API was called. '
+                'Google Play and the App Store may still hide the dialog. '
+                'That is normal on many emulators.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _requestReview(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final kit = ReviewKit.instance;
+    final eligible = kit.checkEligibility().eligible;
+    final requested = await ReviewKit.requestReview();
+
+    final String message;
+    if (requested) {
+      message = 'Native review API was called.';
+    } else if (!eligible) {
+      message = 'Blocked by a rule. See the list above.';
+    } else {
+      message =
+          'Rules passed, but this device has no review dialog. Common on emulators.';
+    }
+
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
-class _ReviewDemoState extends State<ReviewDemo> {
-  final _vm = ReviewViewModel.instance;
-  String _status = 'Initializing...';
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({required this.eligible});
 
-  @override
-  void initState() {
-    super.initState();
-    _vm.startSession();
-    _vm.trackEvent('task_completed');
-    _updateStatus();
-  }
-
-  @override
-  void dispose() {
-    _vm.endSession();
-    super.dispose();
-  }
-
-  void _updateStatus() {
-    setState(() {
-      _status = _vm.getEligibilityReason().toString();
-    });
-  }
+  final bool eligible;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('ReviewKit'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.bug_report),
-            tooltip: 'Debug',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ReviewDebugScreen()),
-            ),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Text('Eligibility',
-                        style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _status,
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
+    final color = eligible
+        ? Theme.of(context).colorScheme.primaryContainer
+        : Theme.of(context).colorScheme.errorContainer;
+    final onColor = eligible
+        ? Theme.of(context).colorScheme.onPrimaryContainer
+        : Theme.of(context).colorScheme.onErrorContainer;
+
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          eligible
+              ? 'Eligible. Request review will call the native API.'
+              : 'Not eligible yet. Finish the red rules, then request.',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: onColor,
               ),
-            ),
-            const SizedBox(height: 24),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
+        ),
+      ),
+    );
+  }
+}
+
+class _RuleCard extends StatelessWidget {
+  const _RuleCard({
+    required this.title,
+    required this.how,
+    required this.progress,
+    required this.passing,
+  });
+
+  final String title;
+  final String how;
+  final String progress;
+  final bool passing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                ActionChip(
-                  avatar: const Icon(Icons.event),
-                  label: const Text('Track Event'),
-                  onPressed: () => _vm
-                      .trackEvent('task_completed')
-                      .then((_) => _updateStatus()),
+                Icon(
+                  passing ? Icons.check_circle : Icons.cancel,
+                  color: passing
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
                 ),
-                ActionChip(
-                  avatar: const Icon(Icons.star),
-                  label: const Text('Request Review'),
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final result = await _vm.maybeRequestReview();
-                    if (!mounted) return;
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          result ? 'Review requested!' : 'Not available',
-                        ),
-                      ),
-                    );
-                    _updateStatus();
-                  },
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                 ),
-                ActionChip(
-                  avatar: const Icon(Icons.refresh),
-                  label: const Text('Refresh'),
-                  onPressed: _updateStatus,
+                Text(
+                  progress,
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Text(how, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
