@@ -1,162 +1,137 @@
-# ReviewKit (`in_app_review_kit`)
+# ReviewKit (`review_kit`)
 
-[![pub package](https://img.shields.io/pub/v/in_app_review_kit.svg)](https://pub.dev/packages/in_app_review_kit)
+[![pub package](https://img.shields.io/pub/v/review_kit.svg)](https://pub.dev/packages/review_kit)
 [![Flutter](https://img.shields.io/badge/Flutter-3.16%2B-blue)](https://flutter.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Intelligently manage **Google Play** and **App Store** in-app reviews in Flutter.
-Fluent eligibility rules, event tracking, cooldowns, and a debug screen — with
-**zero hardcoded defaults**. You control every condition.
+The same native Google Play and App Store dialog as
+[`in_app_review`](https://pub.dev/packages/in_app_review), plus eligibility so
+you prompt at the right moment instead of burning the OS quota on day one.
 
-Published on pub.dev as [`in_app_review_kit`](https://pub.dev/packages/in_app_review_kit).
+## Why not just `in_app_review`?
 
-## Why ReviewKit?
+[`in_app_review`](https://pub.dev/packages/in_app_review) is the native plugin.
+This package uses it. The extra job is the part every app copies anyway:
 
-Raw `requestReview()` calls get ignored by the OS when overused, annoy users,
-and offer no insight into *why* a prompt was skipped. ReviewKit adds a small
-eligibility layer so you prompt at the right moment — and can see exactly why
-not when you don't.
+- Do not ask on the first few launches
+- Do not ask again for weeks after a prompt
+- Ask after a happy event (purchase, level complete), not a button
+- Tell QA *why* the dialog did not appear
 
-## Features
+Drop-in (no rules, same as calling `in_app_review` directly):
 
-- **Native Review API** — Google Play & App Store via `in_app_review`
-- **Fluent builder** — Only conditions you set are enforced
-- **Smart rules** — Launches, time, sessions, events, cooldowns
-- **Custom rules** — Inline `CustomReviewRule` callbacks
-- **Clear diagnostics** — Know why `maybeRequestReview()` returned `false`
-- **Event tracking** — Persistent per-event thresholds
-- **Auto tracking** — Optional launches, sessions, and usage time
-- **Debug screen** — `ReviewDebugScreen` for development
-- **Pluggable storage** — `SharedPreferences` (default) or `InMemoryStorage`
-- **Privacy-first** — Fully offline, no analytics, no network
+```dart
+await ReviewKit.requestReview();
+```
 
 ## Installation
 
 ```yaml
 dependencies:
-  in_app_review_kit: ^1.0.0
+  review_kit: ^1.0.0
 ```
 
 ```bash
 flutter pub get
 ```
 
-## Quick Start
-
-The shortest useful setup — omit `rules` and all built-in rules are applied
-automatically (unset config fields are ignored):
+## Quick start
 
 ```dart
-import 'package:in_app_review_kit/in_app_review_kit.dart';
+import 'package:review_kit/review_kit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await ReviewViewModel.instance.init(
-    config: ReviewConfig.builder()
-        .launches(min: 5)
-        .daysSinceInstall(7)
-        .sessions(3)
-        .cooldown(daysAfterReview: 60, onePerSession: true)
-        .autoTrack(launches: true, sessions: true, usageTime: true)
-        .build(),
-    appVersion: '1.0.0',
+  await ReviewKit.init(
+    minLaunches: 4,
+    minDaysInstalled: 3,
+    cooldown: Duration(days: 60),
   );
 
   runApp(const MyApp());
 }
 
-// Later, at a natural moment (e.g. after a success screen):
-await ReviewViewModel.instance.maybeRequestReview();
+// Later, after a natural win:
+await ReviewKit.requestReview();
 ```
 
-### With custom rules
+Setting `minLaunches` counts launches automatically. Unset conditions are
+not enforced.
+
+### Recommended defaults
 
 ```dart
-await ReviewViewModel.instance.init(
-  config: config,
-  rules: [
-    ...defaultReviewRules(),
-    CustomReviewRule(
-      name: 'User Opt-In',
-      onEvaluate: (_, __) => userHasOptedIn,
-      onFailureReason: (_, __) => 'User has not opted in',
-    ),
-  ],
-  appVersion: '1.0.0',
+await ReviewKit.init(recommended: true);
+```
+
+Waits for 4 launches and 3 days, one prompt per process, then 60 days of
+cooldown.
+
+## Configuration
+
+```dart
+await ReviewKit.init(
+  config: ReviewConfig(
+    minLaunches: 4,
+    minDaysInstalled: 3,
+    minUsage: Duration(minutes: 10),
+    cooldown: Duration(days: 60),
+    storeCooldown: Duration(days: 7),
+    onePerSession: true,
+    events: {'purchase_made': 2},
+    debug: true,
+  ),
 );
 ```
 
-## Configuration Builder
-
-Every condition is **opt-in**. Only what you explicitly set is enforced.
+## Happy-moment events
 
 ```dart
-final config = ReviewConfig.builder()
-    .launches(min: 3, max: 10)
-    .daysSinceInstall(7)
-    .daysSinceFirstLaunch(3)
-    .daysSinceLastReview(30)
-    .daysSinceLastUpdate(1)
-    .sessions(3)
-    .usageTime(600) // seconds
-    .cooldown(
-      daysAfterReview: 60,
-      daysAfterStoreRedirect: 7,
-      onePerSession: true,
-    )
-    .event('purchase_made', threshold: 3)
-    .autoTrack(launches: true, sessions: true, usageTime: true)
-    .debug(true) // verbose debugPrint logs
-    .build();
+await ReviewKit.track('purchase_made');
+await ReviewKit.requestReview();
 ```
 
-## Built-in Rules
+## Custom rules
 
-| Rule | Class | Checks |
-|------|-------|--------|
-| Launch Count | `LaunchRule` | `minLaunches` / `maxLaunches` |
-| Time | `TimeRule` | Days since install, first launch, last review, last update |
-| Session | `SessionRule` | Min sessions and total usage time |
-| Events | `EventRule` | Named event thresholds |
-| Cooldown | `CooldownRule` | Post-review / post-redirect cooldowns, one-per-session |
-
-When `rules` is omitted, all five are registered via `defaultReviewRules()`.
+```dart
+await ReviewKit.init(
+  recommended: true,
+  rules: [
+    ...defaultReviewRules(),
+    CustomReviewRule.check(
+      'User opted in',
+      () => userHasOptedIn,
+      whenFailed: 'User has not opted in',
+    ),
+  ],
+);
+```
 
 ## Callbacks
 
 ```dart
-ReviewViewModel.instance.on(
-  callback: ReviewKitCallback.reviewRequested,
-  handler: (_) => print('Review API invoked'),
-);
+ReviewKit.onRequested(() => debugPrint('Native API invoked'));
 
-ReviewViewModel.instance.on(
-  callback: ReviewKitCallback.ineligible,
-  handler: (reason) => print('Not eligible:\n$reason'),
-);
-
-ReviewViewModel.instance.on(
-  callback: ReviewKitCallback.reviewUnavailable,
-  handler: (_) => print('Native API not available'),
-);
+ReviewKit.onIneligible((reason) {
+  debugPrint('Skipped:\n$reason');
+});
 ```
 
-> **Note:** `reviewRequested` / a `true` return from `maybeRequestReview()` means
-> the OS API was called. Google Play and the App Store may still suppress the
-> dialog due to quotas.
+`requestReview()` returning `true` means the OS API was called. The store
+may still hide the dialog because of quota.
 
-## Events & Sessions
+## Never ask again
 
 ```dart
-await ReviewViewModel.instance.trackEvent('purchase_made');
-
-await ReviewViewModel.instance.startSession();
-// ... user uses the app ...
-await ReviewViewModel.instance.endSession();
+await ReviewKit.declineForever();
+await ReviewKit.allowAskingAgain();
 ```
 
-## Debug Screen
+A Settings "Rate us" button should call `openStoreListing` instead. That
+path is not quota-limited.
+
+## Debug screen
 
 ```dart
 Navigator.push(
@@ -165,75 +140,47 @@ Navigator.push(
 );
 ```
 
-## Statistics & Resets
+## Store listing
+
+On iOS and macOS, pass your numeric App Store ID:
 
 ```dart
-final stats = ReviewViewModel.instance.getStatistics();
-print('Eligible: ${stats.isEligible}');
-
-await ReviewViewModel.instance.resetAll();
-await ReviewViewModel.instance.resetCooldowns();
+await ReviewKit.openStoreListing(appStoreId: '123456789');
 ```
 
 ## Storage
 
-**`SharedPreferencesStorage`** (default) — persists across restarts.
-
-**`InMemoryStorage`** — ephemeral; great for tests:
+SharedPreferences by default. `InMemoryStorage` for tests. Implement
+`ReviewStorage` for a custom backend.
 
 ```dart
-await ReviewViewModel.instance.init(
-  config: config,
+await ReviewKit.init(
+  recommended: true,
   storage: InMemoryStorage(),
 );
 ```
 
-Implement `ReviewStorage` for a custom backend.
-
-## Platform Support
+## Platform support
 
 | Platform | In-app review |
 |----------|----------------|
 | Android (API 21+) | Yes |
 | iOS (10.3+) | Yes |
-| Web / Desktop | Unsupported (safe to import; APIs no-op as unavailable) |
+| macOS (10.14+) | Yes |
+| Web / Windows / Linux | Dialog unsupported (`openStoreListing` still works where the store exists) |
 
-On iOS, pass your numeric App Store ID when opening the listing:
-
-```dart
-await ReviewViewModel.instance.openStoreListing(appStoreId: '123456789');
-```
-
-> **Note:** `onePerSession` is enforced in memory only and resets each app start.
-> A `true` return from `maybeRequestReview()` means the OS API was called; the
-> store may still suppress the dialog due to platform quotas.
+`onePerSession` is in memory only and resets each app start.
 
 ## Example
 
-See the [`example/`](example/) app for a full interactive demo.
-
-## Architecture
-
-```
-lib/
-├── in_app_review_kit.dart          # Public barrel — import only this
-└── src/
-    ├── models/                     # Config, eligibility, stats, callbacks
-    ├── rules/                      # ReviewRule + built-ins + RuleEngine
-    ├── services/                   # Storage, platform, native API, UsageTracker
-    ├── viewmodels/                 # ReviewViewModel (orchestrator)
-    └── views/                      # ReviewDebugScreen
-```
-
-Internal helpers (`CallbackDispatcher`, `UsageTracker`, `RuleEngine`,
-`NativeReviewService`) stay in `src/` and are not part of the public API.
+See the [`example/`](example/) app.
 
 ## Privacy
 
 - Fully offline
 - No analytics or telemetry
 - No network requests from this package
-- Local storage only (`SharedPreferences` by default)
+- Local storage only (SharedPreferences by default)
 
 ## Contributing
 

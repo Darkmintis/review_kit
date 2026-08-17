@@ -23,7 +23,7 @@ flutter run
 ## Guidelines
 
 - Keep the public API small and documented with dartdoc
-- Prefer tests for every rule / ViewModel behavior change
+- Prefer tests for every rule / ReviewKit behavior change
 - Do not add analytics, network, or unnecessary dependencies
 - Match existing code style (`flutter_lints`)
 
