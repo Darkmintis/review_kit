@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:in_app_review_kit/in_app_review_kit.dart';
+import 'package:review_kit/review_kit.dart';
 
 void main() {
   late InMemoryStorage storage;
@@ -12,27 +12,21 @@ void main() {
     final rule = LaunchRule();
 
     test('passes when no launch limits are configured', () {
-      final config = ReviewConfig.builder().build();
+      final config = ReviewConfig();
       expect(rule.evaluate(config, storage), isTrue);
     });
 
     test('fails when below min launches', () async {
-      final config = ReviewConfig.builder().launches(min: 5).build();
+      final config = ReviewConfig(minLaunches: 5);
       await storage.setLaunchCount(2);
       expect(rule.evaluate(config, storage), isFalse);
       expect(rule.getFailureReason(config, storage), contains('2/5'));
     });
 
     test('passes when launch count meets minimum', () async {
-      final config = ReviewConfig.builder().launches(min: 5).build();
+      final config = ReviewConfig(minLaunches: 5);
       await storage.setLaunchCount(5);
       expect(rule.evaluate(config, storage), isTrue);
-    });
-
-    test('fails when above max launches', () async {
-      final config = ReviewConfig.builder().launches(max: 10).build();
-      await storage.setLaunchCount(11);
-      expect(rule.evaluate(config, storage), isFalse);
     });
   });
 
@@ -40,38 +34,29 @@ void main() {
     final rule = TimeRule();
 
     test('fails when install date is missing but required', () {
-      final config = ReviewConfig.builder().daysSinceInstall(7).build();
+      final config = ReviewConfig(minDaysInstalled: 7);
       expect(rule.evaluate(config, storage), isFalse);
       expect(rule.getFailureReason(config, storage), contains('unknown'));
     });
 
     test('fails when days since install is too low', () async {
-      final config = ReviewConfig.builder().daysSinceInstall(7).build();
-      await storage.setInstallDate(DateTime.now().subtract(const Duration(days: 2)));
-      expect(rule.evaluate(config, storage), isFalse);
-    });
-
-    test('passes when days since install is met', () async {
-      final config = ReviewConfig.builder().daysSinceInstall(7).build();
-      await storage.setInstallDate(DateTime.now().subtract(const Duration(days: 10)));
-      expect(rule.evaluate(config, storage), isTrue);
-    });
-
-    test('passes minDaysSinceLastReview when never reviewed', () {
-      final config = ReviewConfig.builder().daysSinceLastReview(30).build();
-      expect(rule.evaluate(config, storage), isTrue);
-    });
-
-    test('fails when last review was too recent', () async {
-      final config = ReviewConfig.builder().daysSinceLastReview(30).build();
-      await storage.setLastReviewRequestDate(
-        DateTime.now().subtract(const Duration(days: 5)),
+      final config = ReviewConfig(minDaysInstalled: 7);
+      await storage.setInstallDate(
+        DateTime.now().subtract(const Duration(days: 2)),
       );
       expect(rule.evaluate(config, storage), isFalse);
     });
 
+    test('passes when days since install is met', () async {
+      final config = ReviewConfig(minDaysInstalled: 7);
+      await storage.setInstallDate(
+        DateTime.now().subtract(const Duration(days: 10)),
+      );
+      expect(rule.evaluate(config, storage), isTrue);
+    });
+
     test('passes minDaysSinceLastUpdate when never updated', () {
-      final config = ReviewConfig.builder().daysSinceLastUpdate(1).build();
+      final config = ReviewConfig(minDaysSinceLastUpdate: 1);
       expect(rule.evaluate(config, storage), isTrue);
     });
   });
@@ -79,23 +64,15 @@ void main() {
   group('SessionRule', () {
     final rule = SessionRule();
 
-    test('fails when below min sessions', () async {
-      final config = ReviewConfig.builder().sessions(3).build();
-      await storage.setSessionCount(1);
-      expect(rule.evaluate(config, storage), isFalse);
-    });
-
     test('fails when below min usage time', () async {
-      final config = ReviewConfig.builder().usageTime(600).build();
+      final config = ReviewConfig(minTotalUsageSeconds: 600);
       await storage.setUsageDuration(100);
       expect(rule.evaluate(config, storage), isFalse);
       expect(rule.getFailureReason(config, storage), contains('Usage time'));
     });
 
-    test('passes when both thresholds are met', () async {
-      final config =
-          ReviewConfig.builder().sessions(2).usageTime(60).build();
-      await storage.setSessionCount(2);
+    test('passes when usage threshold is met', () async {
+      final config = ReviewConfig(minTotalUsageSeconds: 60);
       await storage.setUsageDuration(60);
       expect(rule.evaluate(config, storage), isTrue);
     });
@@ -105,23 +82,22 @@ void main() {
     final rule = EventRule();
 
     test('passes when no thresholds configured', () {
-      final config = ReviewConfig.builder().build();
+      final config = ReviewConfig();
       expect(rule.evaluate(config, storage), isTrue);
     });
 
     test('fails when event count is below threshold', () async {
-      final config =
-          ReviewConfig.builder().event('purchase', threshold: 2).build();
+      final config = ReviewConfig(events: {'purchase': 2});
       await storage.incrementEvent('purchase');
       expect(rule.evaluate(config, storage), isFalse);
       expect(rule.getFailureReason(config, storage), contains('purchase'));
     });
 
     test('passes when all event thresholds are met', () async {
-      final config = ReviewConfig.builder()
-          .event('purchase', threshold: 2)
-          .event('level_up', threshold: 1)
-          .build();
+      final config = ReviewConfig(events: {
+        'purchase': 2,
+        'level_up': 1,
+      });
       await storage.incrementEvent('purchase');
       await storage.incrementEvent('purchase');
       await storage.incrementEvent('level_up');
@@ -133,8 +109,7 @@ void main() {
     final rule = CooldownRule();
 
     test('blocks when already requested this session', () async {
-      final config =
-          ReviewConfig.builder().cooldown(onePerSession: true).build();
+      final config = ReviewConfig(onePerSession: true);
       await storage.setRequestedThisSession(true);
       expect(rule.evaluate(config, storage), isFalse);
       expect(
@@ -144,8 +119,7 @@ void main() {
     });
 
     test('blocks during post-review cooldown', () async {
-      final config =
-          ReviewConfig.builder().cooldown(daysAfterReview: 60).build();
+      final config = ReviewConfig(cooldown: const Duration(days: 60));
       await storage.setLastReviewRequestDate(
         DateTime.now().subtract(const Duration(days: 10)),
       );
@@ -153,8 +127,7 @@ void main() {
     });
 
     test('passes after cooldown expires', () async {
-      final config =
-          ReviewConfig.builder().cooldown(daysAfterReview: 7).build();
+      final config = ReviewConfig(cooldown: const Duration(days: 7));
       await storage.setLastReviewRequestDate(
         DateTime.now().subtract(const Duration(days: 10)),
       );
@@ -162,9 +135,7 @@ void main() {
     });
 
     test('blocks during store redirect cooldown', () async {
-      final config = ReviewConfig.builder()
-          .cooldown(daysAfterStoreRedirect: 7)
-          .build();
+      final config = ReviewConfig(storeCooldown: const Duration(days: 7));
       await storage.setLastStoreRedirectDate(
         DateTime.now().subtract(const Duration(days: 1)),
       );
@@ -179,7 +150,7 @@ void main() {
         onEvaluate: (_, __) => false,
         onFailureReason: (_, __) => 'User is not premium',
       );
-      final config = ReviewConfig.builder().build();
+      final config = ReviewConfig();
       expect(rule.evaluate(config, storage), isFalse);
       expect(rule.getFailureReason(config, storage), 'User is not premium');
     });
@@ -189,10 +160,43 @@ void main() {
         name: 'Opted In',
         onEvaluate: (_, __) => false,
       );
-      final config = ReviewConfig.builder().build();
+      final config = ReviewConfig();
       expect(
         rule.getFailureReason(config, storage),
         'Custom rule "Opted In" failed',
+      );
+    });
+
+    test('check factory evaluates a zero-arg callback', () {
+      var allowed = false;
+      final rule = CustomReviewRule.check(
+        'Feature flag',
+        () => allowed,
+        whenFailed: 'Flag off',
+      );
+      final config = ReviewConfig();
+      expect(rule.evaluate(config, storage), isFalse);
+      expect(rule.getFailureReason(config, storage), 'Flag off');
+      allowed = true;
+      expect(rule.evaluate(config, storage), isTrue);
+    });
+  });
+
+  group('NeverAskAgainRule', () {
+    final rule = NeverAskAgainRule();
+
+    test('passes until the flag is set', () {
+      final config = ReviewConfig();
+      expect(rule.evaluate(config, storage), isTrue);
+    });
+
+    test('fails after never-ask-again is persisted', () async {
+      final config = ReviewConfig();
+      await storage.setNeverAskAgain(true);
+      expect(rule.evaluate(config, storage), isFalse);
+      expect(
+        rule.getFailureReason(config, storage),
+        contains('not to be asked'),
       );
     });
   });

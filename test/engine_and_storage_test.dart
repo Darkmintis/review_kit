@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:in_app_review_kit/in_app_review_kit.dart';
-import 'package:in_app_review_kit/src/rules/rule_engine.dart';
+import 'package:review_kit/review_kit.dart';
+import 'package:review_kit/src/rules/rule_engine.dart';
 
 void main() {
   late InMemoryStorage storage;
@@ -12,10 +12,9 @@ void main() {
   group('RuleEngine', () {
     test('eligible when all rules pass', () async {
       final engine = RuleEngine(storage, [LaunchRule(), SessionRule()]);
-      final config =
-          ReviewConfig.builder().launches(min: 1).sessions(1).build();
+      final config = ReviewConfig(minLaunches: 1, minTotalUsageSeconds: 1);
       await storage.setLaunchCount(2);
-      await storage.setSessionCount(1);
+      await storage.setUsageDuration(1);
 
       final result = engine.checkEligibility(config);
       expect(result.eligible, isTrue);
@@ -25,10 +24,10 @@ void main() {
 
     test('ineligible lists failed rules and reasons', () async {
       final engine = RuleEngine(storage, [LaunchRule(), EventRule()]);
-      final config = ReviewConfig.builder()
-          .launches(min: 5)
-          .event('buy', threshold: 1)
-          .build();
+      final config = ReviewConfig(
+        minLaunches: 5,
+        events: {'buy': 1},
+      );
       await storage.setLaunchCount(1);
 
       final result = engine.checkEligibility(config);
@@ -44,7 +43,7 @@ void main() {
 
     test('empty rule list is always eligible', () {
       final engine = RuleEngine(storage, []);
-      final result = engine.checkEligibility(ReviewConfig.builder().build());
+      final result = engine.checkEligibility(ReviewConfig());
       expect(result.eligible, isTrue);
     });
   });
@@ -71,6 +70,14 @@ void main() {
       await storage.resetAll();
       expect(storage.getLaunchCount(), 0);
       expect(storage.getEvents(), isEmpty);
+      expect(storage.getNeverAskAgain(), isFalse);
+    });
+
+    test('neverAskAgain persists until resetAll', () async {
+      await storage.setNeverAskAgain(true);
+      expect(storage.getNeverAskAgain(), isTrue);
+      await storage.resetAll();
+      expect(storage.getNeverAskAgain(), isFalse);
     });
 
     test('requestedThisSession is mutable in memory', () async {
@@ -82,26 +89,47 @@ void main() {
     });
   });
 
-  group('ReviewConfig builder', () {
+  group('ReviewConfig', () {
     test('only set fields are non-null', () {
-      final config = ReviewConfig.builder()
-          .launches(min: 3, max: 10)
-          .daysSinceInstall(7)
-          .cooldown(daysAfterReview: 60, onePerSession: true)
-          .event('a', threshold: 2)
-          .autoTrack(launches: true)
-          .debug(true)
-          .build();
+      final config = ReviewConfig(
+        minLaunches: 3,
+        minDaysInstalled: 7,
+        cooldown: const Duration(days: 60),
+        onePerSession: true,
+        events: {'a': 2},
+        autoTrackLaunches: true,
+        debug: true,
+      );
 
       expect(config.minLaunches, 3);
-      expect(config.maxLaunches, 10);
       expect(config.minDaysSinceInstall, 7);
-      expect(config.minSessions, isNull);
+      expect(config.minTotalUsageSeconds, isNull);
       expect(config.cooldownDaysAfterReview, 60);
       expect(config.oneRequestPerSession, isTrue);
       expect(config.eventThresholds?['a'], 2);
       expect(config.autoTrackLaunches, isTrue);
       expect(config.debugMode, isTrue);
+    });
+
+    test('named constructor maps Duration cooldown and infers tracking', () {
+      final config = ReviewConfig(
+        minLaunches: 4,
+        minDaysInstalled: 3,
+        cooldown: const Duration(days: 60),
+        events: {'buy': 2},
+      );
+      expect(config.minDaysSinceInstall, 3);
+      expect(config.cooldownDaysAfterReview, 60);
+      expect(config.eventThresholds?['buy'], 2);
+      expect(config.tracksLaunches, isTrue);
+    });
+
+    test('explicit autoTrack false wins over inferred tracking', () {
+      final config = ReviewConfig(
+        minLaunches: 5,
+        autoTrackLaunches: false,
+      );
+      expect(config.tracksLaunches, isFalse);
     });
   });
 

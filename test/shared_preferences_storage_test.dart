@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:in_app_review_kit/in_app_review_kit.dart';
+import 'package:review_kit/review_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -39,6 +39,13 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey('review_kit_requested_this_session'), isFalse);
+    });
+
+    test('persists never-ask-again', () async {
+      await storage.setNeverAskAgain(true);
+      expect(storage.getNeverAskAgain(), isTrue);
+      await storage.resetAll();
+      expect(storage.getNeverAskAgain(), isFalse);
     });
 
     test('clear methods remove dates', () async {

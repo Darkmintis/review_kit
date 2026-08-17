@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:in_app_review_kit/src/services/callback_dispatcher.dart';
-import 'package:in_app_review_kit/src/services/usage_tracker.dart';
-import 'package:in_app_review_kit/in_app_review_kit.dart';
+import 'package:review_kit/src/services/callback_dispatcher.dart';
+import 'package:review_kit/src/services/usage_tracker.dart';
+import 'package:review_kit/review_kit.dart';
 
 void main() {
   group('CallbackDispatcher', () {
