@@ -1,9 +1,10 @@
-## 1.0.0
+# Changelog
 
-First release of `review_kit`.
+All notable changes to this project will be documented in this file.
 
-Native Google Play and App Store review prompts, with eligibility so you
-ask at the right moment.
+## [1.0.0]
+
+### Added
 
 - `ReviewKit.init()` / `ReviewKit.requestReview()` / `ReviewKit.track()`
 - Lazy init: `await ReviewKit.requestReview()` works with no setup

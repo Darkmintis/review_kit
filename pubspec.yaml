@@ -3,6 +3,7 @@ description: >-
   Native Google Play and App Store review prompts with eligibility rules.
   Prompt at the right moment: launches, days, events, cooldowns, and a debug screen.
 version: 1.0.0
+license: MIT
 homepage: https://github.com/darkmintis/review_kit
 repository: https://github.com/darkmintis/review_kit
 issue_tracker: https://github.com/darkmintis/review_kit/issues
