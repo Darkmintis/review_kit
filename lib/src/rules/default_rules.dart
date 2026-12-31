@@ -6,17 +6,17 @@ import 'review_rule.dart';
 import 'session_rule.dart';
 import 'time_rule.dart';
 
-/// Default built-in rules used when [ReviewKit.init] is called without
-/// an explicit rules list.
+/// The built-in rules. [ReviewKit] always applies them; rules you pass to
+/// [ReviewKit.init] are added on top.
 ///
 /// Rules whose config fields are unset are no-ops, so this set is safe for
-/// every configuration. [NeverAskAgainRule] always runs so a declined prompt
-/// stays declined.
+/// every configuration. [NeverAskAgainRule] makes sure a declined prompt stays
+/// declined.
 List<ReviewRule> defaultReviewRules() => [
-      NeverAskAgainRule(),
-      LaunchRule(),
-      TimeRule(),
-      SessionRule(),
-      EventRule(),
-      CooldownRule(),
-    ];
+  NeverAskAgainRule(),
+  LaunchRule(),
+  TimeRule(),
+  SessionRule(),
+  EventRule(),
+  CooldownRule(),
+];

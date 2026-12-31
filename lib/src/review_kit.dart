@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import 'models/review_config.dart';
@@ -55,6 +57,10 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   ReviewReason? _lastReason;
   bool _isRequesting = false;
 
+  Future<void>? _pendingInit;
+  // True when initialized with defaults by a call made before [init].
+  bool _lazyInitialized = false;
+
   /// The current [ReviewConfig].
   ReviewConfig get config => _config;
 
@@ -79,11 +85,16 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// Call from `main()` after [WidgetsFlutterBinding.ensureInitialized].
   /// If you skip this, [requestReview] lazily initializes with no rules
-  /// (same behavior as `in_app_review`).
+  /// (same behavior as `in_app_review`). A later [init] replaces those
+  /// defaults.
   ///
   /// Pass [recommended] for a sensible default (4 launches, 3 days, 60-day
-  /// cooldown). Or pass the few fields you care about. Or pass a full
-  /// [config] for advanced rules.
+  /// cooldown, one prompt per process); any field you also pass overrides it.
+  /// Or pass just the fields you care about, or a full [config] for advanced
+  /// rules. Combining [config] with the other condition arguments throws an
+  /// [ArgumentError].
+  ///
+  /// [rules] are evaluated in addition to the built-in rules.
   static Future<void> init({
     ReviewConfig? config,
     bool recommended = false,
@@ -95,17 +106,29 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
     ReviewStorage? storage,
     String? appVersion,
     bool force = false,
-  }) {
-    final resolved = config ??
-        (recommended
-            ? ReviewConfig.recommended
-            : ReviewConfig(
-                minLaunches: minLaunches,
-                minDaysInstalled: minDaysInstalled,
-                cooldown: cooldown,
-                events: events,
-              ));
-    return instance.initialize(
+  }) async {
+    if (config != null &&
+        (recommended ||
+            minLaunches != null ||
+            minDaysInstalled != null ||
+            cooldown != null ||
+            events != null)) {
+      throw ArgumentError(
+        'Pass either config or the individual condition arguments, not both.',
+      );
+    }
+    final base = recommended ? ReviewConfig.recommended : null;
+    final resolved =
+        config ??
+        ReviewConfig(
+          minLaunches: minLaunches ?? base?.minLaunches,
+          minDaysInstalled: minDaysInstalled ?? base?.minDaysSinceInstall,
+          cooldown: cooldown,
+          cooldownDaysAfterReview: base?.cooldownDaysAfterReview,
+          onePerSession: base?.oneRequestPerSession,
+          events: events,
+        );
+    await instance.initialize(
       config: resolved,
       rules: rules,
       storage: storage,
@@ -131,12 +154,15 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Open the store listing. Use this for a Settings "Rate us" button.
-  static Future<void> openStoreListing({
+  ///
+  /// Returns `false` if the listing could not be opened, for example when
+  /// [appStoreId] is missing on iOS. Show your own fallback in that case.
+  static Future<bool> openStoreListing({
     String appStoreId = '',
     String microsoftStoreId = '',
   }) async {
     await _ensureReady();
-    await instance.openStore(
+    return instance.openStore(
       appStoreId: appStoreId,
       microsoftStoreId: microsoftStoreId,
     );
@@ -179,9 +205,9 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   static Future<void> _ensureReady() async {
-    if (!instance._initialized) {
-      await init();
-    }
+    final kit = instance;
+    if (kit._initialized && kit._pendingInit == null) return;
+    await kit._queueInit(config: ReviewConfig(), lazy: true);
   }
 
   /// Initialize the engine. Prefer the static [ReviewKit.init] for new code.
@@ -191,45 +217,99 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
     ReviewStorage? storage,
     String? appVersion,
     bool force = false,
+  }) {
+    return _queueInit(
+      config: config,
+      rules: rules,
+      storage: storage,
+      appVersion: appVersion,
+      force: force,
+    );
+  }
+
+  /// Runs initializations one at a time.
+  Future<void> _queueInit({
+    required ReviewConfig config,
+    List<ReviewRule>? rules,
+    ReviewStorage? storage,
+    String? appVersion,
+    bool force = false,
+    bool lazy = false,
   }) async {
-    if (_initialized && !force) return;
-
-    if (_initialized && force) {
-      await _tearDown();
+    while (_pendingInit != null) {
+      try {
+        await _pendingInit;
+      } catch (_) {
+        // Reported to whoever started it; try again below.
+      }
     }
+    final replacesDefaults = _lazyInitialized && !lazy;
+    if (_initialized && !force && !replacesDefaults) return;
 
-    if (storage != null) {
-      _storage = storage;
-    } else {
+    await (_pendingInit = _runInit(
+      config: config,
+      rules: rules,
+      storage: storage,
+      appVersion: appVersion,
+      lazy: lazy,
+    ).whenComplete(() => _pendingInit = null));
+  }
+
+  Future<void> _runInit({
+    required ReviewConfig config,
+    required bool lazy,
+    List<ReviewRule>? rules,
+    ReviewStorage? storage,
+    String? appVersion,
+  }) async {
+    var next = storage;
+    if (next == null) {
       final prefsStorage = SharedPreferencesStorage();
       await prefsStorage.init();
-      _storage = prefsStorage;
+      next = prefsStorage;
     }
 
-    await _storage.setRequestedThisSession(false);
+    // A second init in the same process keeps the one-per-session state.
+    final requested = _initialized && _storage.getRequestedThisSession();
+    if (_initialized) _tearDown();
+    _storage = next;
+    await _storage.setRequestedThisSession(requested);
 
     _config = config;
-    final effectiveRules =
-        (rules == null || rules.isEmpty) ? defaultReviewRules() : rules;
-    _ruleEngine = RuleEngine(_storage, effectiveRules);
+    _ruleEngine = RuleEngine(_storage, _withBuiltInRules(rules));
     _usageTracker = UsageTracker(_storage);
 
-    WidgetsBinding.instance.addObserver(this);
-    _initialized = true;
-
+    await _ensureFirstOpenDates();
     if (appVersion != null) {
       await _checkAppUpdate(appVersion);
     }
-
     if (_config.tracksLaunches) {
-      await _trackLaunch();
-    } else if (_config.minDaysSinceInstall != null) {
-      await _ensureFirstOpenDates();
+      await _storage.setLaunchCount(_storage.getLaunchCount() + 1);
     }
 
-    if (_config.tracksUsageTime) {
+    final binding = WidgetsBinding.instance..addObserver(this);
+    final state = binding.lifecycleState;
+    if (_config.tracksUsageTime &&
+        (state == null || state == AppLifecycleState.resumed)) {
       _usageTracker!.startForegroundTracking();
     }
+
+    _lazyInitialized = lazy;
+    _initialized = true;
+    notifyListeners();
+  }
+
+  /// The built-in rules not already in [rules], followed by [rules].
+  ///
+  /// Custom rules never switch off the configured conditions or
+  /// never-ask-again.
+  List<ReviewRule> _withBuiltInRules(List<ReviewRule>? rules) {
+    final custom = rules ?? const <ReviewRule>[];
+    final present = {for (final rule in custom) rule.runtimeType};
+    return [
+      ...defaultReviewRules().where((r) => !present.contains(r.runtimeType)),
+      ...custom,
+    ];
   }
 
   /// Register a callback handler for a [ReviewKitCallback] event.
@@ -289,13 +369,6 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _trackLaunch() async {
-    final launches = _storage.getLaunchCount();
-    await _storage.setLaunchCount(launches + 1);
-    await _ensureFirstOpenDates();
-    notifyListeners();
-  }
-
   /// Record a custom event (for [EventRule] thresholds).
   Future<void> trackEvent(String eventName) async {
     if (!_initialized) return;
@@ -337,6 +410,7 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   ReviewEligibility checkEligibility() {
     _ensureInitialized();
     _usageTracker?.flush();
+    _repairFutureDates();
     _lastEligibility = _ruleEngine.checkEligibility(_config);
     return _lastEligibility!;
   }
@@ -345,8 +419,30 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   ReviewReason getEligibilityReason() {
     _ensureInitialized();
     _usageTracker?.flush();
+    _repairFutureDates();
     _lastReason = _ruleEngine.getEligibilityReason(_config);
     return _lastReason!;
+  }
+
+  // A date in the future means the device clock was moved back. Restart from
+  // now, so a cooldown or waiting period never grows longer than configured.
+  void _repairFutureDates() {
+    final now = DateTime.now();
+    void repair(DateTime? date, Future<void> Function(DateTime) save) {
+      if (date != null && date.isAfter(now)) unawaited(save(now));
+    }
+
+    repair(_storage.getInstallDate(), _storage.setInstallDate);
+    repair(_storage.getFirstLaunchDate(), _storage.setFirstLaunchDate);
+    repair(
+      _storage.getLastReviewRequestDate(),
+      _storage.setLastReviewRequestDate,
+    );
+    repair(
+      _storage.getLastStoreRedirectDate(),
+      _storage.setLastStoreRedirectDate,
+    );
+    repair(_storage.getLastAppUpdateDate(), _storage.setLastAppUpdateDate);
   }
 
   /// Attempt to request an in-app review, subject to all eligibility rules.
@@ -356,31 +452,34 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   /// the dialog due to quotas.
   Future<bool> maybeRequestReview() async {
     if (!_initialized || _isRequesting) return false;
-
-    final eligibility = checkEligibility();
-
-    if (!eligibility.eligible) {
-      _lastReason = _ruleEngine.getEligibilityReason(_config);
-      _debugLog('Ineligible:\n$_lastReason');
-      _callbacks.emit(ReviewKitCallback.ineligible, _lastReason);
-      _callbacks.emit(ReviewKitCallback.reviewSkipped, _lastReason);
-      return false;
-    }
-
-    _callbacks.emit(ReviewKitCallback.eligible, eligibility);
-
-    final available = await _nativeService.isAvailable();
-    if (!available) {
-      _debugLog('Native review API unavailable');
-      _callbacks.emit(ReviewKitCallback.reviewUnavailable);
-      _callbacks.emit(ReviewKitCallback.reviewSkipped);
-      return false;
-    }
-
+    // Set before the first await, so overlapping calls cannot both prompt.
     _isRequesting = true;
-    notifyListeners();
+    var announced = false;
 
     try {
+      final eligibility = checkEligibility();
+
+      if (!eligibility.eligible) {
+        _lastReason = _ruleEngine.getEligibilityReason(_config);
+        _debugLog('Ineligible:\n$_lastReason');
+        _callbacks.emit(ReviewKitCallback.ineligible, _lastReason);
+        _callbacks.emit(ReviewKitCallback.reviewSkipped, _lastReason);
+        return false;
+      }
+
+      _callbacks.emit(ReviewKitCallback.eligible, eligibility);
+
+      final available = await _nativeService.isAvailable();
+      if (!available) {
+        _debugLog('Native review API unavailable');
+        _callbacks.emit(ReviewKitCallback.reviewUnavailable);
+        _callbacks.emit(ReviewKitCallback.reviewSkipped);
+        return false;
+      }
+
+      announced = true;
+      notifyListeners();
+
       final success = await _nativeService.requestReview();
       if (success) {
         await _storage.setLastReviewRequestDate(DateTime.now());
@@ -396,24 +495,31 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
       return false;
     } finally {
       _isRequesting = false;
-      notifyListeners();
+      if (announced) notifyListeners();
     }
   }
 
   /// Open the platform's store listing page.
   ///
   /// [appStoreId] is required on iOS and macOS. [microsoftStoreId] on Windows.
-  Future<void> openStore({
+  /// Returns `false`, without recording a redirect, if it could not be opened.
+  Future<bool> openStore({
     String appStoreId = '',
     String microsoftStoreId = '',
   }) async {
-    if (!_initialized) return;
-    await _nativeService.openStoreListing(
+    if (!_initialized) return false;
+    final opened = await _nativeService.openStoreListing(
       appStoreId: appStoreId,
       microsoftStoreId: microsoftStoreId,
     );
+    if (!opened) {
+      _debugLog('Could not open the store listing');
+      return false;
+    }
     await _storage.setLastStoreRedirectDate(DateTime.now());
     _callbacks.emit(ReviewKitCallback.storeOpened);
+    notifyListeners();
+    return true;
   }
 
   /// Get a complete snapshot of all tracked statistics.
@@ -466,20 +572,33 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   int? _getCooldownRemaining() {
-    if (_config.cooldownDaysAfterReview == null) return null;
-    final lastReview = _storage.getLastReviewRequestDate();
-    if (lastReview == null) return null;
+    final now = DateTime.now();
+    var longest = 0;
+    void consider(int? days, DateTime? since) {
+      if (days == null || since == null) return;
+      final remaining = days - now.difference(since).inDays;
+      if (remaining > longest) longest = remaining;
+    }
 
-    final remaining = _config.cooldownDaysAfterReview! -
-        DateTime.now().difference(lastReview).inDays;
-    return remaining > 0 ? remaining : null;
+    consider(
+      _config.cooldownDaysAfterReview,
+      _storage.getLastReviewRequestDate(),
+    );
+    consider(
+      _config.cooldownDaysAfterStoreRedirect,
+      _storage.getLastStoreRedirectDate(),
+    );
+    return longest > 0 ? longest : null;
   }
 
   /// Reset all counters, events, dates, cooldowns, and never-ask-again.
+  ///
+  /// The days-since-install count starts again from now.
   Future<void> resetAll() async {
     if (!_initialized) return;
-    _usageTracker?.flush();
+    _usageTracker?.clearElapsed();
     await _storage.resetAll();
+    await _ensureFirstOpenDates();
     _lastEligibility = null;
     _lastReason = null;
     notifyListeners();
@@ -526,13 +645,11 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
     _config = config;
 
     if (rules != null) {
-      final effectiveRules =
-          rules.isEmpty ? defaultReviewRules() : rules;
-      _ruleEngine = RuleEngine(_storage, effectiveRules);
+      _ruleEngine = RuleEngine(_storage, _withBuiltInRules(rules));
     }
 
     if (wasTracking && !config.tracksUsageTime) {
-      _usageTracker?.flush();
+      _usageTracker?.onBackgrounded();
     } else if (!wasTracking && config.tracksUsageTime) {
       _usageTracker?.startForegroundTracking();
     }
@@ -548,20 +665,20 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _tearDown() async {
+  void _tearDown() {
     WidgetsBinding.instance.removeObserver(this);
     _usageTracker?.dispose();
     _usageTracker = null;
-    _isRequesting = false;
     _lastEligibility = null;
     _lastReason = null;
-    _callbacks.clear();
     _initialized = false;
+    _lazyInitialized = false;
   }
 
   /// Releases lifecycle observers and timers without disposing the singleton.
   Future<void> shutdown() async {
-    await _tearDown();
+    _tearDown();
+    _callbacks.clear();
   }
 
   /// Fully resets the singleton for unit tests.
@@ -572,6 +689,9 @@ class ReviewKit extends ChangeNotifier with WidgetsBindingObserver {
         await _storage.resetAll();
       } catch (_) {}
     }
-    await _tearDown();
+    _tearDown();
+    _callbacks.clear();
+    _pendingInit = null;
+    _isRequesting = false;
   }
 }

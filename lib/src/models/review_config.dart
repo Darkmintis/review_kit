@@ -50,6 +50,8 @@ class ReviewConfig {
   final Map<String, int>? eventThresholds;
 
   /// Creates a config. Only pass the conditions you care about.
+  ///
+  /// [cooldown] and [storeCooldown] are counted in whole days, rounded up.
   factory ReviewConfig({
     int? minLaunches,
     int? minDaysInstalled,
@@ -71,9 +73,9 @@ class ReviewConfig {
       minDaysSinceInstall: minDaysInstalled,
       minDaysSinceLastUpdate: minDaysSinceLastUpdate,
       minTotalUsageSeconds: minUsage?.inSeconds ?? minTotalUsageSeconds,
-      cooldownDaysAfterReview: cooldown?.inDays ?? cooldownDaysAfterReview,
+      cooldownDaysAfterReview: _days(cooldown) ?? cooldownDaysAfterReview,
       cooldownDaysAfterStoreRedirect:
-          storeCooldown?.inDays ?? cooldownDaysAfterStoreRedirect,
+          _days(storeCooldown) ?? cooldownDaysAfterStoreRedirect,
       oneRequestPerSession: onePerSession,
       debugMode: debug,
       autoTrackLaunches: autoTrackLaunches,
@@ -81,6 +83,10 @@ class ReviewConfig {
       eventThresholds: events,
     );
   }
+
+  static int? _days(Duration? duration) => duration == null
+      ? null
+      : (duration.inMicroseconds / Duration.microsecondsPerDay).ceil();
 
   const ReviewConfig._({
     this.minLaunches,

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:in_app_review/in_app_review.dart';
+
 import 'platform_service.dart';
 
 /// Wraps the [InAppReview] native plugin with platform-aware error handling.
@@ -45,7 +47,9 @@ class NativeReviewService {
   /// [appStoreId] is required on iOS and macOS to open the correct App Store page.
   /// [microsoftStoreId] is required on Windows.
   /// On Android, the Play Store listing is opened from the app's package name.
-  Future<void> openStoreListing({
+  ///
+  /// Returns `false` if the plugin reported an error.
+  Future<bool> openStoreListing({
     String appStoreId = '',
     String microsoftStoreId = '',
   }) async {
@@ -54,6 +58,10 @@ class NativeReviewService {
         appStoreId: appStoreId.isEmpty ? null : appStoreId,
         microsoftStoreId: microsoftStoreId.isEmpty ? null : microsoftStoreId,
       );
-    } catch (_) {}
+      return true;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[ReviewKit] openStoreListing failed: $e');
+      return false;
+    }
   }
 }

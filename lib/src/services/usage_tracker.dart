@@ -13,8 +13,14 @@ class UsageTracker {
   DateTime? _foregroundStartedAt;
   bool _isInForeground = false;
 
-  /// Creates a tracker bound to [storage].
-  UsageTracker(this._storage);
+  final DateTime Function() _now;
+
+  // Time not yet persisted because it is less than a whole second.
+  Duration _carry = Duration.zero;
+
+  /// Creates a tracker bound to [storage]. [clock] is for tests.
+  UsageTracker(this._storage, {DateTime Function()? clock})
+    : _now = clock ?? DateTime.now;
 
   /// Whether a manual session started with [startSession] is active.
   bool get isSessionActive => _sessionActive;
@@ -25,13 +31,13 @@ class UsageTracker {
   /// Begin automatic foreground ticking.
   void startForegroundTracking() {
     _isInForeground = true;
-    _foregroundStartedAt ??= DateTime.now();
+    _foregroundStartedAt ??= _now();
   }
 
   /// Handle app resume. Resume the foreground clock.
   void onResumed() {
     _isInForeground = true;
-    _foregroundStartedAt ??= DateTime.now();
+    _foregroundStartedAt ??= _now();
   }
 
   /// Handle app background/inactive. Persist elapsed foreground time.
@@ -42,22 +48,28 @@ class UsageTracker {
 
   /// Persist accumulated foreground and session seconds.
   void flush() {
-    final now = DateTime.now();
+    final now = _now();
+    var elapsed = _carry;
+
+    void add(DateTime since) {
+      final span = now.difference(since);
+      if (!span.isNegative) elapsed += span;
+    }
 
     if (_foregroundStartedAt != null) {
-      final elapsed = now.difference(_foregroundStartedAt!).inSeconds;
-      if (elapsed > 0) {
-        _storage.setUsageDuration(_storage.getUsageDuration() + elapsed);
-      }
+      add(_foregroundStartedAt!);
       _foregroundStartedAt = _isInForeground ? now : null;
     }
 
     if (_sessionActive && _sessionStartedAt != null) {
-      final elapsed = now.difference(_sessionStartedAt!).inSeconds;
-      if (elapsed > 0) {
-        _storage.setUsageDuration(_storage.getUsageDuration() + elapsed);
-      }
+      add(_sessionStartedAt!);
       _sessionStartedAt = now;
+    }
+
+    final seconds = elapsed.inSeconds;
+    _carry = elapsed - Duration(seconds: seconds);
+    if (seconds > 0) {
+      _storage.setUsageDuration(_storage.getUsageDuration() + seconds);
     }
   }
 
@@ -87,7 +99,7 @@ class UsageTracker {
     }
 
     if (trackUsageTime && !_isInForeground) {
-      _sessionStartedAt = DateTime.now();
+      _sessionStartedAt = _now();
     } else {
       _sessionStartedAt = null;
     }
@@ -109,8 +121,9 @@ class UsageTracker {
 
   /// Clear in-memory elapsed counters (does not clear persisted storage).
   void clearElapsed() {
-    _foregroundStartedAt = _isInForeground ? DateTime.now() : null;
-    _sessionStartedAt = _sessionActive ? DateTime.now() : null;
+    _carry = Duration.zero;
+    _foregroundStartedAt = _isInForeground ? _now() : null;
+    _sessionStartedAt = _sessionActive ? _now() : null;
   }
 
   /// Cancel clocks and reset in-memory session state.
