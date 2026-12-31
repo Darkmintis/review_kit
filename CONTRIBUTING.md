@@ -5,8 +5,8 @@ Thanks for helping improve ReviewKit!
 ## Development setup
 
 ```bash
-git clone https://github.com/Darkmintis/ReviewKit.git
-cd ReviewKit
+git clone https://github.com/Darkmintis/review_kit.git
+cd review_kit
 flutter pub get
 flutter test
 flutter analyze

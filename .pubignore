@@ -13,6 +13,24 @@ CONTRIBUTING.md
 
 # .pubignore replaces .gitignore when publishing, so repeat the exclusions here
 build/
+.dart_tool/
+/pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+**/key.properties
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/gradle-wrapper.jar
+**/gradlew
+**/gradlew.bat
+**/Pods/
+**/.symlinks/
 coverage/
 doc/api/
 .local/
