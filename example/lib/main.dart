@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:review_kit/review_kit.dart';
 
 const _taskEvent = 'task_completed';
@@ -31,10 +31,7 @@ class ReviewKitExample extends StatelessWidget {
     return MaterialApp(
       title: 'ReviewKit example',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
       home: const ReviewDemo(),
     );
   }
@@ -64,9 +61,7 @@ class ReviewDemo extends StatelessWidget {
                 tooltip: 'Debug screen',
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const ReviewDebugScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const ReviewDebugScreen()),
                 ),
               ),
             ],
@@ -82,10 +77,17 @@ class ReviewDemo extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               _StatusBanner(eligible: stats.isEligible),
+              const SizedBox(height: 8),
+              Text(
+                // Refreshed by getStatistics() above.
+                kit.lastEligibility?.reasons.join('\n') ?? '',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               const SizedBox(height: 16),
               _RuleCard(
                 title: 'minLaunches: $_minLaunches',
-                how: 'Counted automatically each time the app starts. '
+                how:
+                    'Counted automatically each time the app starts. '
                     'This process already counts as 1.',
                 progress: '${stats.launchCount} / $_minLaunches',
                 passing: launchesOk,
@@ -93,7 +95,8 @@ class ReviewDemo extends StatelessWidget {
               const SizedBox(height: 8),
               _RuleCard(
                 title: 'events: $_taskEvent x $_taskEventNeed',
-                how: 'Call ReviewKit.track after a real success '
+                how:
+                    'Call ReviewKit.track after a real success '
                     '(purchase, level complete). Tap Complete task below.',
                 progress: '$eventCount / $_taskEventNeed',
                 passing: eventOk,
@@ -101,19 +104,21 @@ class ReviewDemo extends StatelessWidget {
               const SizedBox(height: 8),
               _RuleCard(
                 title: 'cooldown: ${_cooldown.inDays} days',
-                how: 'After a prompt, wait before asking again so you do not '
+                how:
+                    'After a prompt, wait before asking again so you do not '
                     'burn the store quota.',
                 progress: stats.cooldownActive
                     ? (stats.cooldownRemainingDays != null
-                        ? '${stats.cooldownRemainingDays}d remaining'
-                        : 'Already asked this run')
+                          ? '${stats.cooldownRemainingDays}d remaining'
+                          : 'Already asked this run')
                     : 'No recent prompt',
                 passing: cooldownOk,
               ),
               const SizedBox(height: 8),
               const _RuleCard(
                 title: 'onePerSession: true',
-                how: 'At most one native prompt until the user kills the app. '
+                how:
+                    'At most one native prompt until the user kills the app. '
                     'This is not a second launch counter.',
                 progress: 'Enforced after Request review',
                 passing: true,
@@ -131,6 +136,18 @@ class ReviewDemo extends StatelessWidget {
                 onPressed: () => _requestReview(context),
                 icon: const Icon(Icons.star_outline),
                 label: const Text('Request review'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _openStore(context),
+                icon: const Icon(Icons.storefront_outlined),
+                label: const Text('Rate us (store listing)'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: ReviewKit.declineForever,
+                icon: const Icon(Icons.block),
+                label: const Text('Never ask again'),
               ),
               const SizedBox(height: 8),
               OutlinedButton(
@@ -155,6 +172,19 @@ class ReviewDemo extends StatelessWidget {
     );
   }
 
+  Future<void> _openStore(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    // Android needs no id. Pass your own App Store id on iOS.
+    final opened = await ReviewKit.openStoreListing();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          opened ? 'Store listing opened.' : 'Could not open the store.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _requestReview(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final kit = ReviewKit.instance;
@@ -167,8 +197,7 @@ class ReviewDemo extends StatelessWidget {
     } else if (!eligible) {
       message = 'Blocked by a rule. See the list above.';
     } else {
-      message =
-          'Rules passed, but this device has no review dialog. Common on emulators.';
+      message = 'Rules passed, but this device has no review dialog. Common on emulators.';
     }
 
     messenger.showSnackBar(SnackBar(content: Text(message)));
@@ -198,9 +227,8 @@ class _StatusBanner extends StatelessWidget {
           eligible
               ? 'Eligible. Request review will call the native API.'
               : 'Not eligible yet. Finish the red rules, then request.',
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: onColor,
-              ),
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: onColor),
         ),
       ),
     );
@@ -243,10 +271,7 @@ class _RuleCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                Text(
-                  progress,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
+                Text(progress, style: Theme.of(context).textTheme.labelLarge),
               ],
             ),
             const SizedBox(height: 8),
