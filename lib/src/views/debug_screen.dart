@@ -1,8 +1,16 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../review_kit.dart';
 import '../models/review_statistics.dart';
 
+/// A QA screen showing eligibility, counters and dates, with reset actions.
+///
+/// It brings its own theme and localizations, so it works when pushed from a
+/// `material_ui` app or a legacy Flutter `MaterialApp`.
 class ReviewDebugScreen extends StatefulWidget {
+  /// Creates the debug screen.
   const ReviewDebugScreen({super.key});
 
   @override
@@ -43,14 +51,24 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final brightness =
+        MediaQuery.maybePlatformBrightnessOf(context) ?? Brightness.light;
+    return Localizations.override(
+      context: context,
+      delegates: const [DefaultMaterialLocalizations.delegate],
+      child: Theme(
+        data: ThemeData(brightness: brightness),
+        child: Builder(builder: _buildScreen),
+      ),
+    );
+  }
+
+  Widget _buildScreen(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('ReviewKit Debug'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _refresh,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _refresh),
         ],
       ),
       body: _stats == null
@@ -63,21 +81,21 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _buildEligibilityCard(),
+                _buildEligibilityCard(context),
                 const SizedBox(height: 16),
-                _buildCountersCard(),
+                _buildCountersCard(context),
                 const SizedBox(height: 16),
-                _buildEventsCard(),
+                _buildEventsCard(context),
                 const SizedBox(height: 16),
-                _buildDatesCard(),
+                _buildDatesCard(context),
                 const SizedBox(height: 16),
-                _buildActionsCard(),
+                _buildActionsCard(context),
               ],
             ),
     );
   }
 
-  Widget _buildEligibilityCard() {
+  Widget _buildEligibilityCard(BuildContext context) {
     final isEligible = _kit.lastEligibility?.eligible ?? _stats!.isEligible;
     return Card(
       child: Padding(
@@ -126,7 +144,7 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
     );
   }
 
-  Widget _buildCountersCard() {
+  Widget _buildCountersCard(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -140,19 +158,22 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
               'Usage Time',
               '${(_stats!.usageDurationSeconds / 60).round()}m',
             ),
-            _buildStatRow(
-              'Cooldown',
-              _stats!.cooldownActive
-                  ? 'Active (${_stats!.cooldownRemainingDays}d remaining)'
-                  : 'None',
-            ),
+            _buildStatRow('Cooldown', _cooldownLabel()),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildEventsCard() {
+  String _cooldownLabel() {
+    if (!_stats!.cooldownActive) return 'None';
+    final days = _stats!.cooldownRemainingDays;
+    return days == null
+        ? 'Active until restart'
+        : 'Active (${days}d remaining)';
+  }
+
+  Widget _buildEventsCard(BuildContext context) {
     final events = _stats!.eventTotals;
     return Card(
       child: Padding(
@@ -160,23 +181,25 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Custom Events',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Custom Events',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 8),
             if (events.isEmpty)
-              const Text('No events recorded',
-                  style: TextStyle(color: Colors.grey))
+              const Text(
+                'No events recorded',
+                style: TextStyle(color: Colors.grey),
+              )
             else
-              ...events.entries.map(
-                (e) => _buildStatRow(e.key, '${e.value}'),
-              ),
+              ...events.entries.map((e) => _buildStatRow(e.key, '${e.value}')),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildDatesCard() {
+  Widget _buildDatesCard(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -201,7 +224,7 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
     );
   }
 
-  Widget _buildActionsCard() {
+  Widget _buildActionsCard(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -216,27 +239,29 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
               children: [
                 ActionChip(
                   label: const Text('Reset All'),
-                  onPressed: () => _runAction(_kit.resetAll),
+                  onPressed: () => unawaited(_runAction(_kit.resetAll)),
                 ),
                 ActionChip(
                   label: const Text('Reset Launches'),
-                  onPressed: () => _runAction(_kit.resetLaunches),
+                  onPressed: () => unawaited(_runAction(_kit.resetLaunches)),
                 ),
                 ActionChip(
                   label: const Text('Reset Events'),
-                  onPressed: () => _runAction(_kit.resetEvents),
+                  onPressed: () => unawaited(_runAction(_kit.resetEvents)),
                 ),
                 ActionChip(
                   label: const Text('Reset Cooldowns'),
-                  onPressed: () => _runAction(_kit.resetCooldowns),
+                  onPressed: () => unawaited(_runAction(_kit.resetCooldowns)),
                 ),
                 ActionChip(
                   label: const Text('Never ask again'),
-                  onPressed: () => _runAction(ReviewKit.declineForever),
+                  onPressed: () =>
+                      unawaited(_runAction(ReviewKit.declineForever)),
                 ),
                 ActionChip(
                   label: const Text('Allow asking again'),
-                  onPressed: () => _runAction(ReviewKit.allowAskingAgain),
+                  onPressed: () =>
+                      unawaited(_runAction(ReviewKit.allowAskingAgain)),
                 ),
               ],
             ),
@@ -252,7 +277,7 @@ class _ReviewDebugScreenState extends State<ReviewDebugScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 14)),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
           Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
       ),
