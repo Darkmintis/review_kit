@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'review_storage.dart';
 
 /// Persistent [ReviewStorage] implementation backed by [SharedPreferences].
@@ -22,8 +24,7 @@ class SharedPreferencesStorage implements ReviewStorage {
   static const _events = '${_prefix}events';
   static const _neverAskAgain = '${_prefix}never_ask_again';
   // Legacy key — session flag must never persist across process restarts.
-  static const _legacyRequestedThisSession =
-      '${_prefix}requested_this_session';
+  static const _legacyRequestedThisSession = '${_prefix}requested_this_session';
 
   late SharedPreferences _prefs;
 
@@ -46,8 +47,7 @@ class SharedPreferencesStorage implements ReviewStorage {
   int getLaunchCount() => _prefs.getInt(_launchCount) ?? 0;
 
   @override
-  Future<void> setLaunchCount(int count) =>
-      _prefs.setInt(_launchCount, count);
+  Future<void> setLaunchCount(int count) => _prefs.setInt(_launchCount, count);
 
   @override
   int getSessionCount() => _prefs.getInt(_sessionCount) ?? 0;

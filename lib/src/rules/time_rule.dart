@@ -44,12 +44,14 @@ class TimeRule extends ReviewRule {
       final installDate = storage.getInstallDate();
       if (installDate == null) {
         reasons.add(
-            'Days since install: unknown (install date not set)/${config.minDaysSinceInstall}');
+          'Days since install: unknown (install date not set)/${config.minDaysSinceInstall}',
+        );
       } else {
         final daysSince = now.difference(installDate).inDays;
         if (daysSince < config.minDaysSinceInstall!) {
           reasons.add(
-              'Days since install: $daysSince/${config.minDaysSinceInstall}');
+            'Days since install: $daysSince/${config.minDaysSinceInstall}',
+          );
         }
       }
     }
@@ -60,7 +62,8 @@ class TimeRule extends ReviewRule {
         final daysSince = now.difference(lastUpdate).inDays;
         if (daysSince < config.minDaysSinceLastUpdate!) {
           reasons.add(
-              'Days since last update: $daysSince/${config.minDaysSinceLastUpdate}');
+            'Days since last update: $daysSince/${config.minDaysSinceLastUpdate}',
+          );
         }
       }
     }

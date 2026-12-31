@@ -67,10 +67,10 @@ class CooldownRule extends ReviewRule {
       if (lastRedirect != null) {
         final daysSince = now.difference(lastRedirect).inDays;
         if (daysSince < config.cooldownDaysAfterStoreRedirect!) {
-          final remaining =
-              config.cooldownDaysAfterStoreRedirect! - daysSince;
+          final remaining = config.cooldownDaysAfterStoreRedirect! - daysSince;
           reasons.add(
-              'Cooldown after store redirect: $remaining days remaining');
+            'Cooldown after store redirect: $remaining days remaining',
+          );
         }
       }
     }

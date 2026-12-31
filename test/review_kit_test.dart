@@ -16,10 +16,7 @@ void main() {
     await ReviewKit.instance.resetForTesting();
   });
 
-  Future<void> initWith({
-    ReviewConfig? config,
-    List<ReviewRule>? rules,
-  }) {
+  Future<void> initWith({ReviewConfig? config, List<ReviewRule>? rules}) {
     return ReviewKit.init(
       config: config ?? ReviewConfig(minLaunches: 1),
       rules: rules,
@@ -30,11 +27,7 @@ void main() {
 
   group('ReviewKit.init', () {
     test('auto-tracks launches when minLaunches is set', () async {
-      await ReviewKit.init(
-        minLaunches: 1,
-        storage: storage,
-        force: true,
-      );
+      await ReviewKit.init(minLaunches: 1, storage: storage, force: true);
       expect(ReviewKit.instance.initialized, isTrue);
       expect(storage.getLaunchCount(), 1);
       expect(storage.getInstallDate(), isNotNull);
@@ -42,9 +35,7 @@ void main() {
     });
 
     test('uses default rules when rules omitted', () async {
-      await initWith(
-        config: ReviewConfig(minLaunches: 5),
-      );
+      await initWith(config: ReviewConfig(minLaunches: 5));
       expect(ReviewKit.instance.checkEligibility().eligible, isFalse);
 
       await storage.setLaunchCount(5);
@@ -52,9 +43,7 @@ void main() {
     });
 
     test('ignores second init unless force is true', () async {
-      await initWith(
-        config: ReviewConfig(minLaunches: 1),
-      );
+      await initWith(config: ReviewConfig(minLaunches: 1));
       await storage.setLaunchCount(0);
 
       await ReviewKit.init(
@@ -67,9 +56,7 @@ void main() {
 
     test('force re-init replaces config and clears session flag', () async {
       await storage.setRequestedThisSession(true);
-      await initWith(
-        config: ReviewConfig(onePerSession: true),
-      );
+      await initWith(config: ReviewConfig(onePerSession: true));
       expect(storage.getRequestedThisSession(), isFalse);
     });
 
@@ -86,22 +73,14 @@ void main() {
     });
 
     test('recommended config infers launch tracking', () async {
-      await ReviewKit.init(
-        recommended: true,
-        storage: storage,
-        force: true,
-      );
+      await ReviewKit.init(recommended: true, storage: storage, force: true);
       expect(ReviewKit.instance.config.minLaunches, 4);
       expect(ReviewKit.instance.config.cooldownDaysAfterReview, 60);
       expect(storage.getLaunchCount(), 1);
     });
 
     test('records install date when only days-installed is set', () async {
-      await ReviewKit.init(
-        minDaysInstalled: 7,
-        storage: storage,
-        force: true,
-      );
+      await ReviewKit.init(minDaysInstalled: 7, storage: storage, force: true);
       expect(storage.getLaunchCount(), 0);
       expect(storage.getInstallDate(), isNotNull);
     });
@@ -115,30 +94,29 @@ void main() {
       expect(ReviewKit.instance.getEvents()['purchase'], 2);
 
       await ReviewKit.instance.resetEvent('purchase');
-      expect(
-        ReviewKit.instance.getEvents().containsKey('purchase'),
-        isFalse,
-      );
+      expect(ReviewKit.instance.getEvents().containsKey('purchase'), isFalse);
     });
   });
 
   group('ReviewKit.updateConfig', () {
-    test('replaces config and rule engine without LateInitializationError',
-        () async {
-      await initWith(
-        config: ReviewConfig(minLaunches: 1),
-        rules: [LaunchRule()],
-      );
-      await storage.setLaunchCount(5);
+    test(
+      'replaces config and rule engine without LateInitializationError',
+      () async {
+        await initWith(
+          config: ReviewConfig(minLaunches: 1),
+          rules: [LaunchRule()],
+        );
+        await storage.setLaunchCount(5);
 
-      ReviewKit.instance.updateConfig(
-        ReviewConfig(minLaunches: 10),
-        rules: [LaunchRule()],
-      );
+        ReviewKit.instance.updateConfig(
+          ReviewConfig(minLaunches: 10),
+          rules: [LaunchRule()],
+        );
 
-      expect(ReviewKit.instance.config.minLaunches, 10);
-      expect(ReviewKit.instance.checkEligibility().eligible, isFalse);
-    });
+        expect(ReviewKit.instance.config.minLaunches, 10);
+        expect(ReviewKit.instance.checkEligibility().eligible, isFalse);
+      },
+    );
   });
 
   group('ReviewKit resets', () {
@@ -156,9 +134,7 @@ void main() {
     });
 
     test('resetAll clears everything', () async {
-      await initWith(
-        config: ReviewConfig(minLaunches: 1),
-      );
+      await initWith(config: ReviewConfig(minLaunches: 1));
       await ReviewKit.track('x');
       await ReviewKit.instance.resetAll();
       expect(storage.getLaunchCount(), 0);
@@ -214,14 +190,17 @@ void main() {
   group('defaultReviewRules', () {
     test('includes all built-in rules', () {
       final names = defaultReviewRules().map((r) => r.name).toSet();
-      expect(names, containsAll([
-        'Never Ask Again',
-        'Launch Count',
-        'Time Conditions',
-        'Usage Time',
-        'Custom Events',
-        'Cooldown',
-      ]));
+      expect(
+        names,
+        containsAll([
+          'Never Ask Again',
+          'Launch Count',
+          'Time Conditions',
+          'Usage Time',
+          'Custom Events',
+          'Cooldown',
+        ]),
+      );
     });
   });
 }

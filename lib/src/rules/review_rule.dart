@@ -42,8 +42,8 @@ abstract class ReviewRule {
 /// ```dart
 /// CustomReviewRule(
 ///   name: 'Network Available',
-///   onEvaluate: (_, __) => connectivity.isConnected,
-///   onFailureReason: (_, __) => 'No network connection',
+///   onEvaluate: (_, _) => connectivity.isConnected,
+///   onFailureReason: (_, _) => 'No network connection',
 /// )
 /// ```
 class CustomReviewRule extends ReviewRule {
@@ -55,7 +55,7 @@ class CustomReviewRule extends ReviewRule {
 
   /// Callback invoked to get the failure reason when [onEvaluate] returns false.
   final String Function(ReviewConfig config, ReviewStorage storage)
-      onFailureReason;
+  onFailureReason;
 
   /// Creates a custom rule with inline callbacks.
   ///
@@ -66,9 +66,10 @@ class CustomReviewRule extends ReviewRule {
     required this.name,
     required this.onEvaluate,
     String Function(ReviewConfig config, ReviewStorage storage)?
-        onFailureReason,
-  }) : onFailureReason = onFailureReason ??
-            ((config, storage) => 'Custom rule "$name" failed');
+    onFailureReason,
+  }) : onFailureReason =
+           onFailureReason ??
+           ((config, storage) => 'Custom rule "$name" failed');
 
   /// App-specific check with no config or storage arguments.
   ///
@@ -82,8 +83,8 @@ class CustomReviewRule extends ReviewRule {
   }) {
     return CustomReviewRule(
       name: name,
-      onEvaluate: (_, __) => isSatisfied(),
-      onFailureReason: whenFailed != null ? (_, __) => whenFailed : null,
+      onEvaluate: (_, _) => isSatisfied(),
+      onFailureReason: whenFailed != null ? (_, _) => whenFailed : null,
     );
   }
 

@@ -13,7 +13,5 @@ class NeverAskAgainRule extends ReviewRule {
 
   @override
   String getFailureReason(ReviewConfig config, ReviewStorage storage) =>
-      storage.getNeverAskAgain()
-          ? 'User chose not to be asked again'
-          : '';
+      storage.getNeverAskAgain() ? 'User chose not to be asked again' : '';
 }

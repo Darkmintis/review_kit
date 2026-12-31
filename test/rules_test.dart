@@ -94,10 +94,7 @@ void main() {
     });
 
     test('passes when all event thresholds are met', () async {
-      final config = ReviewConfig(events: {
-        'purchase': 2,
-        'level_up': 1,
-      });
+      final config = ReviewConfig(events: {'purchase': 2, 'level_up': 1});
       await storage.incrementEvent('purchase');
       await storage.incrementEvent('purchase');
       await storage.incrementEvent('level_up');
@@ -147,8 +144,8 @@ void main() {
     test('uses onFailureReason callback', () {
       final rule = CustomReviewRule(
         name: 'Premium',
-        onEvaluate: (_, __) => false,
-        onFailureReason: (_, __) => 'User is not premium',
+        onEvaluate: (_, _) => false,
+        onFailureReason: (_, _) => 'User is not premium',
       );
       final config = ReviewConfig();
       expect(rule.evaluate(config, storage), isFalse);
@@ -158,7 +155,7 @@ void main() {
     test('defaults failure reason from name', () {
       final rule = CustomReviewRule(
         name: 'Opted In',
-        onEvaluate: (_, __) => false,
+        onEvaluate: (_, _) => false,
       );
       final config = ReviewConfig();
       expect(

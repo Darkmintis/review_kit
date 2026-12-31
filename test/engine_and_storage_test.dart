@@ -24,10 +24,7 @@ void main() {
 
     test('ineligible lists failed rules and reasons', () async {
       final engine = RuleEngine(storage, [LaunchRule(), EventRule()]);
-      final config = ReviewConfig(
-        minLaunches: 5,
-        events: {'buy': 1},
-      );
+      final config = ReviewConfig(minLaunches: 5, events: {'buy': 1});
       await storage.setLaunchCount(1);
 
       final result = engine.checkEligibility(config);
@@ -125,20 +122,14 @@ void main() {
     });
 
     test('explicit autoTrack false wins over inferred tracking', () {
-      final config = ReviewConfig(
-        minLaunches: 5,
-        autoTrackLaunches: false,
-      );
+      final config = ReviewConfig(minLaunches: 5, autoTrackLaunches: false);
       expect(config.tracksLaunches, isFalse);
     });
   });
 
   group('ReviewReason', () {
     test('formats eligible and ineligible states', () {
-      const ok = ReviewReason(
-        eligible: true,
-        summary: 'All conditions met',
-      );
+      const ok = ReviewReason(eligible: true, summary: 'All conditions met');
       expect(ok.toString(), contains('Eligible'));
       expect(ok.toString(), contains('All conditions met'));
       expect(ok.toString(), isNot(contains('•')));
