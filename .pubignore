@@ -10,3 +10,10 @@ CONTRIBUTING.md
 **/flutter_export_environment.sh
 **/flutter_native_integration.env
 **/flutter_lldb*
+
+# .pubignore replaces .gitignore when publishing, so repeat the exclusions here
+build/
+coverage/
+doc/api/
+.local/
+*.log

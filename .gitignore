@@ -25,3 +25,6 @@ coverage/
 # Misc
 *.g.dart
 *.freezed.dart
+
+# Local-only notes, never published
+.local/
